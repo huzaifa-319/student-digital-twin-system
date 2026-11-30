@@ -25,26 +25,31 @@ export function StudentsPage({
   const addStudent = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     const fd = new FormData(e.currentTarget)
-    const name = String(fd.get('name'))
+    const name = String(fd.get('name') ?? '').trim()
+    const email = String(fd.get('email') ?? '').trim()
+    if (!name || !email) return
+    const initials =
+      name
+        .split(/\s+/)
+        .map((x) => x[0]?.toUpperCase() ?? '')
+        .join('')
+        .slice(0, 2) || 'ST'
     setStudents([
       ...students,
       {
         id: `STU-2025-${String(students.length + 1).padStart(3, '0')}`,
         name,
-        email: String(fd.get('email')),
-        program: String(fd.get('program')),
+        email,
+        program: String(fd.get('program') ?? 'Computer Science'),
         year: 'Year 1',
         gpa: 0,
         attendance: 100,
         risk: 'Low',
-        initials: name
-          .split(' ')
-          .map((x) => x[0])
-          .join('')
-          .slice(0, 2),
+        initials,
         color: '#2563eb',
       },
     ])
+    e.currentTarget.reset()
     setModal(false)
   }
 
