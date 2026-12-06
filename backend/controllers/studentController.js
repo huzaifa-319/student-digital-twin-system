@@ -1,6 +1,25 @@
 
 const Student = require("../models/student");
 
+const getDuplicateKeyMessage = (error) => {
+    if (!error || error.code !== 11000) {
+        return null;
+    }
+
+    const fields = new Set([
+        ...Object.keys(error.keyPattern || {}),
+        ...Object.keys(error.keyValue || {})
+    ]);
+
+    if (fields.has("email")) {
+        return "A student with this email address already exists.";
+    }
+    if (fields.has("studentId")) {
+        return "A student with this Student ID already exists.";
+    }
+    return "A student record with this value already exists.";
+};
+
 // Register a new student
 const registerStudent = async (req, res) => {
     try {
@@ -26,11 +45,11 @@ const registerStudent = async (req, res) => {
 
     } catch (error) {
 
-        // Handle duplicate email or student ID
-        if (error.code === 11000) {
+        const duplicateMessage = getDuplicateKeyMessage(error);
+        if (duplicateMessage) {
             return res.status(409).json({
                 success: false,
-                message: "Email or Student ID already exists."
+                message: duplicateMessage
             });
         }
 
@@ -113,6 +132,14 @@ const updateStudent = async (req, res) => {
         });
 
     } catch (error) {
+        const duplicateMessage = getDuplicateKeyMessage(error);
+        if (duplicateMessage) {
+            return res.status(409).json({
+                success: false,
+                message: duplicateMessage
+            });
+        }
+
         res.status(500).json({
             success: false,
             message: error.message

@@ -1,10 +1,13 @@
 
+const dns = require("node:dns");
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 const connectDB = require("./config/db");
 const studentRoutes = require("./routes/studentRoutes");
+const courseRoutes = require("./routes/courseRoutes");
 
 const app = express();
 
@@ -14,6 +17,7 @@ app.use(express.json());
 
 // Student Routes
 app.use('/api/students', studentRoutes);
+app.use('/api/courses', courseRoutes);
 
 // Home Route
 app.get("/", (req, res) => {
