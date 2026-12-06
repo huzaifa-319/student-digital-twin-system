@@ -50,6 +50,7 @@ export type RiskLevel = 'Low' | 'Medium' | 'High'
 
 export type Student = {
   id: string
+  mongoId?: string
   name: string
   email: string
   program: string

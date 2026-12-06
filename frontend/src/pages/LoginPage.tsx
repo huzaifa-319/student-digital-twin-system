@@ -1,6 +1,7 @@
-import { Avatar } from '../components/ui/Avatar'
-import { Badge } from '../components/ui/Badge'
-import { Icon } from '../components/ui/Icon'
+import { Avatar } from "../components/ui/Avatar";
+import { Badge } from "../components/ui/Badge";
+import { Icon } from "../components/ui/Icon";
+import umerImg from "../umer.jpeg";
 
 export function LoginPage({ onLogin }: { onLogin: () => void }) {
   return (
@@ -22,14 +23,20 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
             <br />
             <em>Understood.</em>
           </h1>
-          <p>Turn academic data into timely insight, personalized support, and better outcomes for every learner.</p>
+          <p>
+            Turn academic data into timely insight, personalized support, and
+            better outcomes for every learner.
+          </p>
           <div className="login-quote">
-            <p>“SDTS helps our advisors see the complete student journey and act before small challenges become barriers.”</p>
+            <p>
+              “SDTS helps our advisors see the complete student journey and act
+              before small challenges become barriers.”
+            </p>
             <div>
-              <Avatar initials="JM" color="#2563eb" small />
+              <Avatar initials="UR" src={umerImg} alt="Dr. Umer Rashid" small />
               <span>
-                <b>Dr. Julia Matthews</b>
-                <small>Dean of Academic Success</small>
+                <b>Dr. Umer Rashid</b>
+                <small>Assitant Professor</small>
               </span>
             </div>
           </div>
@@ -41,8 +48,8 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
         <form
           className="login-card"
           onSubmit={(e) => {
-            e.preventDefault()
-            onLogin()
+            e.preventDefault();
+            onLogin();
           }}
         >
           <span className="mobile-logo">SDTS</span>
@@ -67,10 +74,14 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
           <button className="login-button">
             Sign in to SDTS <span>→</span>
           </button>
-          <div className="secure-note">Protected by university single sign-on</div>
+          <div className="secure-note">
+            Protected by university single sign-on
+          </div>
         </form>
-        <p className="login-footer">© 2025 Quaid-i-Azam University, Islamabad · Privacy · Support</p>
+        <p className="login-footer">
+          © 2025 Quaid-i-Azam University, Islamabad · Privacy · Support
+        </p>
       </div>
     </div>
-  )
+  );
 }

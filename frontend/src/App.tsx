@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "./components/layout/Header";
 import { Sidebar } from "./components/layout/Sidebar";
 import { initialStudents } from "./data/mockData";
@@ -15,14 +15,73 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SimulatorPage } from "./pages/SimulatorPage";
 import { StudentsPage } from "./pages/StudentsPage";
 import { UsersPage } from "./pages/UsersPage";
+import { getStudents } from "./services/api";
 import type { PageName, Student } from "./types";
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [page, setPage] = useState<PageName>("Overview");
   const [students, setStudents] = useState<Student[]>(initialStudents);
+  const [studentsLoading, setStudentsLoading] = useState(true);
+  const [studentsError, setStudentsError] = useState<string | null>(null);
   const [sidebar, setSidebar] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadStudents = async () => {
+      try {
+        const response = await getStudents();
+        if (!response.success) {
+          throw new Error(
+            "The students API returned an unsuccessful response.",
+          );
+        }
+
+        if (!cancelled) {
+          setStudents(
+            response.data.map((student) => ({
+              id: student.studentId,
+              mongoId: student._id,
+              name: student.name,
+              email: student.email,
+              program: student.department,
+              year: `Semester ${student.semester}`,
+              gpa: Number.NaN,
+              attendance: Number.NaN,
+              risk: "N/A" as Student["risk"],
+              initials:
+                student.name
+                  .split(/\s+/)
+                  .map((part) => part[0] ?? "")
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase() || "ST",
+              color: "#4f46e5",
+            })),
+          );
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setStudentsError(
+            error instanceof Error
+              ? error.message
+              : "An unexpected error occurred.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setStudentsLoading(false);
+        }
+      }
+    };
+
+    void loadStudents();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!loggedIn) return <LoginPage onLogin={() => setLoggedIn(true)} />;
 
@@ -31,6 +90,12 @@ export default function App() {
       case "Overview":
         return <OverviewPage go={setPage} />;
       case "Students":
+        if (studentsLoading) {
+          return <p role="status">Loading students...</p>;
+        }
+        if (studentsError) {
+          return <p role="alert">Unable to load students: {studentsError}</p>;
+        }
         return <StudentsPage students={students} setStudents={setStudents} />;
       case "Courses":
         return <CoursesPage />;
