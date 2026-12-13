@@ -9,17 +9,13 @@
 
 ---
 
+> **Implementation note for this repository:** The running backend uses Express, Mongoose, and MongoDB, and currently has no authentication middleware or user model. Routes below therefore follow the existing unprotected API pattern. Examination result read endpoints return results only after an examination is published; this publication check does not replace authentication or role-based authorization.
+
 ## 1. General Conventions
 
 ### 1.1 Authentication
 
-All endpoints (except `/auth/login` and `/auth/refresh`) require:
-
-```
-Authorization: Bearer <JWT_ACCESS_TOKEN>
-```
-
-A missing or invalid token returns `401 Unauthorized`.
+The target API design calls for bearer JWT authentication, but this repository does not yet implement authentication routes, an account model, or authorization middleware. Current endpoints are accessible without a token and must not be deployed publicly as an authenticated system until those controls are added.
 
 ### 1.2 Response Format
 
@@ -539,3 +535,140 @@ These endpoints are called by the Node.js backend only. They are not accessible 
 
 **Input:** `{ "studentId": "...", "twinData": { ... } }`  
 **Output:** `{ "recommendations": [ { "type": "COURSE", "title": "...", "rationale": "..." } ] }`
+
+---
+
+## 13. MongoDB Backend Modules
+
+The following routes are implemented by this repository under `http://localhost:5000/api`. They use MongoDB ObjectIds and return the common `{ "success": true, "data": ... }` envelope. List responses also include `count` or pagination `meta` where noted.
+
+### 13.1 Semesters
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/semesters` | Create a semester |
+| GET | `/semesters` | List semesters |
+| GET | `/semesters/current` | Get the current semester (`404` if none exists) |
+| GET | `/semesters/:id` | Get a semester |
+| PUT | `/semesters/:id` | Update semester fields |
+| DELETE | `/semesters/:id` | Delete a semester |
+
+Creation requires `name`, `academicYear`, `startDate`, `endDate`, `enrollmentStartDate`, and `enrollmentEndDate`. Enrollment dates must be ordered; semester end must follow semester start. `status` is `Planned`, `Current`, or `Completed`. A unique partial index and transactions ensure no more than one current semester. A duplicate name/year returns `409`.
+
+```json
+{
+  "name": "Fall",
+  "academicYear": "2026-2027",
+  "startDate": "2026-09-01",
+  "endDate": "2026-12-20",
+  "enrollmentStartDate": "2026-08-15",
+  "enrollmentEndDate": "2026-09-15",
+  "status": "Planned"
+}
+```
+
+### 13.2 Enrollments
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/enrollments` | Enroll a student |
+| GET | `/enrollments` | List enrollments |
+| GET | `/enrollments/:id` | Get an enrollment |
+| PUT | `/enrollments/:id` | Change status (`Active`, `Withdrawn`, `Completed`) |
+| DELETE | `/enrollments/:id` | Withdraw an enrollment |
+| GET | `/enrollments/student/:studentId` | List a student's enrollments |
+| GET | `/enrollments/course/:courseId` | List a course's enrollments |
+| GET | `/enrollments/semester/:semesterId` | List a semester's enrollments |
+
+`POST /enrollments` requires `{ "studentId": "...", "courseId": "...", "semesterId": "...", "enrolledAt": "..." }`; `enrolledAt` is optional and defaults to now. The date must be within the semester enrollment window. Duplicate active enrollments return `409`; inactive courses, full courses, and closed enrollment windows return `422`. Enrollment changes and `Course.enrolledStudents` counter updates run in a MongoDB transaction, so the MongoDB deployment must support transactions (as MongoDB Atlas replica sets do).
+
+### 13.3 Attendance
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST / GET | `/attendance/sessions` | Create / list sessions |
+| GET / PUT / DELETE | `/attendance/sessions/:id` | Read / update / delete a session |
+| POST | `/attendance/sessions/:id/records` | Mark one student or bulk mark records |
+| PUT | `/attendance/records/:id` | Update one record |
+| GET | `/attendance/records` | List/filter records (`studentId`, `sessionId`, `courseId`) |
+| GET | `/attendance/history/students/:studentId` | Student history |
+| GET | `/attendance/history/courses/:courseId` | Course history |
+| GET | `/attendance/summary/:studentId` | Per-course/semester counts and rates |
+| GET | `/attendance/reports` | Group report by student; accepts course/semester filters |
+
+A session requires `courseId`, `semesterId`, `sessionDate`, and `title`. Marking accepts either a single record or an array:
+
+```json
+[
+  { "studentId": "675a1234567890abcdef1234", "status": "PRESENT" },
+  { "studentId": "675a1234567890abcdef5678", "status": "ABSENT", "note": "..." }
+]
+```
+
+Statuses are `PRESENT`, `ABSENT`, `LATE`, and `EXCUSED`. Each marked student must have an active enrollment in the session's course and semester. Attendance rate counts `PRESENT` and `LATE` as attended and excludes `EXCUSED` from its denominator; a rate is `null` when no eligible records exist. Deleting a session transactionally deletes its attendance records.
+
+### 13.4 Examinations and results
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST / GET | `/examinations` | Create / list exams |
+| GET / PUT / DELETE | `/examinations/:id` | Read / update / delete an exam |
+| PUT | `/examinations/:id/publish` | Publish results |
+| GET | `/examinations/:id/statistics` | Published result statistics |
+| POST | `/results` | Create one result |
+| POST | `/results/bulk` | Create results for multiple students |
+| GET | `/results/examination/:examId` | Read results for a published exam |
+| GET | `/results/student/:studentId` | Student's published results |
+| GET / PUT | `/results/:id` | Read a published result / update an unpublished result |
+
+An exam requires `courseId`, `semesterId`, `title`, `examDate`, `maxMarks`, and `passingMarks`. Result bodies use `examId`, `studentId`, and numeric `marks` (optional manually-entered `grade`). Marks must be within the exam's range, and each student must be enrolled in that course and semester. Results cannot be edited after publication. Unpublished result reads return `404`. Statistics include count, mean/high/low marks, pass/fail rates, and counts by explicitly entered grade; no letter grade is inferred from marks.
+
+### 13.5 Digital Twin
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/twin/:studentId` | Full student twin |
+| GET | `/twin/:studentId/profile` | Academic profile and progress |
+| GET | `/twin/:studentId/courses` | Current active enrollments |
+| GET | `/twin/:studentId/performance` | Published results and semester performance |
+| GET | `/twin/:studentId/attendance` | Attendance summary |
+| GET | `/twin/:studentId/history` | Semester results and historical trend |
+
+GPA/CGPA and degree-completion percentage are `null` when the required grading-point map or program credit requirement is not stored. Risk indicators are deterministic rules over recorded attendance and published results, not ML predictions.
+
+### 13.6 Analytics
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/analytics/overview` | Student/course/enrollment counts, attendance, distributions |
+| GET | `/analytics/enrollments` | Course and semester enrollment distributions |
+| GET | `/analytics/attendance` | Attendance counts, rates, session trends, paginated records |
+| GET | `/analytics/examinations` | Published examination results and pass/fail performance |
+| GET | `/analytics/performance` | Student and semester assessment trends |
+
+Supported filters include `department`, `courseId`, `semesterId`, `studentId`, `from`, and `to` where relevant. Lists accept `page` (default `1`) and `limit` (default `20`, maximum `100`) and include `{ "page", "limit", "total", "totalPages" }` metadata. `averageGpa` is `null` until a grading-point mapping exists.
+
+### 13.7 Recommendations
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/recommendations/:studentId` | Generate current rule-based recommendations |
+| POST | `/recommendations/:studentId/generate` | Explicitly regenerate recommendations |
+
+Each item includes a risk-based priority, evidence-based reason, suggested action, and evidence counts. Generation is on demand and is not persisted; feedback/dismissal endpoints are not available without a recommendation persistence model.
+
+### 13.8 Simulator
+
+`POST /simulator/calculate` accepts a student, optional semester (defaults to the current semester), and a non-empty list of active course enrollments with hypothetical scores from `0` to `100`:
+
+```json
+{
+  "studentId": "675a1234567890abcdef1234",
+  "semesterId": "675a1234567890abcdef5678",
+  "scenarios": [
+    { "courseId": "675a1234567890abcdef9012", "scorePercent": 82 }
+  ]
+}
+```
+
+The response has `simulated: true`, `persisted: false`, a credit-weighted hypothetical percentage, and a separately labelled actual published-assessment baseline when available. GPA is not inferred. No scenario values are written to academic collections.
