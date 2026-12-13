@@ -1,5 +1,28 @@
 
+const mongoose = require("mongoose");
 const Student = require("../models/student");
+
+const validateStudentId = (id, res) => {
+    if (mongoose.isObjectIdOrHexString(id)) return true;
+    res.status(400).json({
+        success: false,
+        message: "Invalid student ID."
+    });
+    return false;
+};
+
+const sendStudentWriteError = (res, error) => {
+    if (error && (error.name === "ValidationError" || error.name === "CastError")) {
+        return res.status(400).json({
+            success: false,
+            message: error.message
+        });
+    }
+    return res.status(500).json({
+        success: false,
+        message: error.message
+    });
+};
 
 const getDuplicateKeyMessage = (error) => {
     if (!error || error.code !== 11000) {
@@ -53,11 +76,7 @@ const registerStudent = async (req, res) => {
             });
         }
 
-        // Handle other errors
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
+        return sendStudentWriteError(res, error);
     }
 };
 
@@ -82,6 +101,9 @@ const getAllStudents = async (req, res) => {
 };
 
 const getStudentById = async (req, res) => {
+    if (!validateStudentId(req.params.id, res)) {
+        return;
+    }
     try {
         const student = await Student.findById(req.params.id);
 
@@ -108,6 +130,9 @@ const getStudentById = async (req, res) => {
 
 // Update student
 const updateStudent = async (req, res) => {
+    if (!validateStudentId(req.params.id, res)) {
+        return;
+    }
     try {
         const student = await Student.findByIdAndUpdate(
             req.params.id,
@@ -140,16 +165,16 @@ const updateStudent = async (req, res) => {
             });
         }
 
-        res.status(500).json({
-            success: false,
-            message: error.message
-        });
+        return sendStudentWriteError(res, error);
     }
 };
 
 
  // Delete student
 const deleteStudent = async (req, res) => {
+    if (!validateStudentId(req.params.id, res)) {
+        return;
+    }
     try {
         const student = await Student.findByIdAndDelete(
             req.params.id
@@ -169,7 +194,7 @@ const deleteStudent = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: error.message
         });

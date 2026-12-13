@@ -253,4 +253,7 @@ test("Course API endpoints validate input and preserve the Student list API", as
         count: 0,
         data: []
     });
+    assert.equal((await request("GET", "/api/students/not-an-id")).status, 400);
+    assert.equal((await request("PUT", "/api/students/not-an-id", {})).status, 400);
+    assert.equal((await request("DELETE", "/api/students/not-an-id")).status, 400);
 });

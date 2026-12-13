@@ -384,6 +384,39 @@ const getAcademicPerformanceAnalytics = async (req, res) => {
                 .populate("student")
                 .sort({ createdAt: -1 })
             : [];
+        const studentIds = [...new Set(
+            results
+                .filter((result) => result.student)
+                .map((result) => String(result.student._id))
+        )];
+        const attendanceSessionFilter = {};
+        if (req.query.courseId) attendanceSessionFilter.course = req.query.courseId;
+        if (req.query.semesterId) attendanceSessionFilter.semester = req.query.semesterId;
+        const attendanceSessions = studentIds.length
+            ? await AttendanceSession.find(attendanceSessionFilter).select("_id")
+            : [];
+        const attendanceRecords = studentIds.length && attendanceSessions.length
+            ? await AttendanceRecord.find({
+                student: { $in: studentIds },
+                session: { $in: attendanceSessions.map((session) => session._id) }
+            }).select("student status")
+            : [];
+        const attendanceByStudent = new Map();
+        for (const record of attendanceRecords) {
+            if (!record.student) continue;
+            const studentId = String(record.student._id || record.student);
+            if (!attendanceByStudent.has(studentId)) {
+                attendanceByStudent.set(studentId, {
+                    present: 0,
+                    absent: 0,
+                    late: 0,
+                    excused: 0
+                });
+            }
+            const counts = attendanceByStudent.get(studentId);
+            const status = record.status.toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(counts, status)) counts[status] += 1;
+        }
         const grouped = new Map();
         for (const result of results) {
             if (!result.student || !result.examination) continue;
@@ -399,15 +432,45 @@ const getAcademicPerformanceAnalytics = async (req, res) => {
             row.percentages.push((result.marks / result.examination.maxMarks) * 100);
             if (result.marks < result.examination.passingMarks) row.failedAssessments += 1;
         }
-        let performance = [...grouped.values()].map((item) => ({
-            student: item.student,
-            assessmentCount: item.percentages.length,
-            averageAssessmentPercentage: Math.round(
-                (item.percentages.reduce((sum, value) => sum + value, 0) / item.percentages.length) * 100
-            ) / 100,
-            failedAssessments: item.failedAssessments,
-            gpa: null
-        }));
+        let performance = [...grouped.values()].map((item) => {
+            const attendance = attendanceByStudent.get(String(item.student._id)) || {
+                present: 0,
+                absent: 0,
+                late: 0,
+                excused: 0
+            };
+            const attendanceSessions = attendance.present + attendance.absent + attendance.late;
+            const attendanceRate = attendanceSessions
+                ? Math.round(((attendance.present + attendance.late) / attendanceSessions) * 10000) / 100
+                : null;
+            const evidenceExists = item.percentages.length > 0 || attendanceSessions > 0;
+            const riskLevel = !evidenceExists
+                ? "INSUFFICIENT_DATA"
+                : attendanceRate !== null && attendanceRate < 60 || item.failedAssessments >= 2
+                    ? "HIGH"
+                    : attendanceRate !== null && attendanceRate < 75 || item.failedAssessments > 0
+                        ? "MEDIUM"
+                        : "LOW";
+            const riskIndicators = [];
+            if (attendanceRate !== null && attendanceRate < 75) {
+                riskIndicators.push("Low attendance");
+            }
+            if (item.failedAssessments > 0) {
+                riskIndicators.push(`${item.failedAssessments} failed assessment(s)`);
+            }
+            return {
+                student: item.student,
+                assessmentCount: item.percentages.length,
+                averageAssessmentPercentage: Math.round(
+                    (item.percentages.reduce((sum, value) => sum + value, 0) / item.percentages.length) * 100
+                ) / 100,
+                failedAssessments: item.failedAssessments,
+                attendanceRate,
+                riskLevel,
+                riskIndicators,
+                gpa: null
+            };
+        });
         if (req.query.department) {
             performance = performance.filter((item) => item.student.department === req.query.department);
         }
