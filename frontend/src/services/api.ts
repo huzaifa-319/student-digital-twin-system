@@ -1,5 +1,15 @@
 const API_BASE_URL = "http://localhost:5000/api";
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -78,7 +88,7 @@ export async function apiRequest<T>(
   if (!response.ok) {
     const backendMessage = extractErrorMessage(responseBody);
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
-    throw new Error(backendMessage || `Request failed (${status}).`);
+    throw new ApiRequestError(backendMessage || `Request failed (${status}).`, response.status);
   }
 
   if (!responseText.trim()) return undefined;
@@ -176,4 +186,175 @@ export async function getStudents(): Promise<StudentsResponse> {
     throw new Error("The backend returned an empty response while loading students.");
   }
   return response;
+}
+
+export interface ApiSemester {
+  _id: string;
+  name: string;
+  academicYear: string;
+  startDate: string;
+  endDate: string;
+  enrollmentStartDate: string;
+  enrollmentEndDate: string;
+  status: "Planned" | "Current" | "Completed";
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type SemesterInput = Omit<ApiSemester, "_id" | "createdAt" | "updatedAt">;
+
+export interface SemestersResponse {
+  success: boolean;
+  count: number;
+  data: ApiSemester[];
+}
+
+export interface SemesterResponse {
+  success: boolean;
+  data: ApiSemester;
+}
+
+export interface SemesterMutationResponse extends SemesterResponse {
+  message: string;
+}
+
+export async function getSemesters(): Promise<SemestersResponse> {
+  const response = await apiRequest<SemestersResponse>("/semesters");
+  if (!response) {
+    throw new Error("The backend returned an empty response while loading semesters.");
+  }
+  return response;
+}
+
+export async function getCurrentSemester(): Promise<ApiSemester | null> {
+  try {
+    const response = await apiRequest<SemesterResponse>("/semesters/current");
+    if (!response) {
+      throw new Error("The backend returned an empty response while loading the current semester.");
+    }
+    if (!response.success || !response.data) {
+      throw new Error("The current semester API returned an unsuccessful response.");
+    }
+    return response.data;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function createSemester(
+  semester: SemesterInput,
+): Promise<SemesterMutationResponse | undefined> {
+  return apiRequest<SemesterMutationResponse>("/semesters", {
+    method: "POST",
+    body: JSON.stringify(semester),
+  });
+}
+
+export async function updateSemester(
+  id: string,
+  semester: SemesterInput,
+): Promise<SemesterMutationResponse | undefined> {
+  return apiRequest<SemesterMutationResponse>(`/semesters/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(semester),
+  });
+}
+
+export async function deleteSemester(
+  id: string,
+): Promise<SemesterMutationResponse | undefined> {
+  return apiRequest<SemesterMutationResponse>(`/semesters/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export type EnrollmentStatus = "Active" | "Withdrawn" | "Completed";
+
+export interface EnrollmentStudentReference {
+  _id: string;
+  name: string;
+  studentId: string;
+}
+
+export interface EnrollmentCourseReference {
+  _id: string;
+  courseCode: string;
+  courseName: string;
+}
+
+export interface EnrollmentSemesterReference {
+  _id: string;
+  name: string;
+  academicYear: string;
+}
+
+export interface ApiEnrollment {
+  _id: string;
+  student: EnrollmentStudentReference | string | null;
+  course: EnrollmentCourseReference | string | null;
+  semester: EnrollmentSemesterReference | string | null;
+  enrolledAt: string;
+  status: EnrollmentStatus;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface EnrollmentsResponse {
+  success: boolean;
+  count: number;
+  data: ApiEnrollment[];
+}
+
+export interface EnrollmentInput {
+  studentId: string;
+  courseId: string;
+  semesterId: string;
+  enrolledAt: string;
+}
+
+export interface EnrollmentMutationResponse {
+  success: boolean;
+  message: string;
+  data: {
+    _id: string;
+    status: EnrollmentStatus;
+  };
+}
+
+export async function getEnrollments(): Promise<EnrollmentsResponse> {
+  const response = await apiRequest<EnrollmentsResponse>("/enrollments");
+  if (!response) {
+    throw new Error("The backend returned an empty response while loading enrollments.");
+  }
+  return response;
+}
+
+export async function createEnrollment(
+  enrollment: EnrollmentInput,
+): Promise<EnrollmentMutationResponse | undefined> {
+  return apiRequest<EnrollmentMutationResponse>("/enrollments", {
+    method: "POST",
+    body: JSON.stringify(enrollment),
+  });
+}
+
+export async function updateEnrollment(
+  id: string,
+  status: EnrollmentStatus,
+): Promise<EnrollmentMutationResponse | undefined> {
+  return apiRequest<EnrollmentMutationResponse>(`/enrollments/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function withdrawEnrollment(
+  id: string,
+): Promise<EnrollmentMutationResponse | undefined> {
+  return apiRequest<EnrollmentMutationResponse>(`/enrollments/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
