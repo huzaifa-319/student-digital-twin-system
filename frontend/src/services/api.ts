@@ -89,6 +89,67 @@ export async function apiRequest<T>(
   return responseBody as T;
 }
 
+export interface ApiCourse {
+  _id: string;
+  courseCode: string;
+  courseName: string;
+  department: string;
+  creditHours: number;
+  instructor?: string;
+  semester: number;
+  academicYear: string;
+  enrolledStudents: number;
+  capacity: number;
+  status: "Active" | "Inactive";
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type CourseInput = Omit<ApiCourse, "_id" | "createdAt" | "updatedAt">;
+
+export interface CoursesResponse {
+  success: boolean;
+  count: number;
+  data: ApiCourse[];
+}
+
+export interface CourseMutationResponse {
+  success: boolean;
+  message: string;
+  data: ApiCourse;
+}
+
+export async function getCourses(): Promise<CoursesResponse> {
+  const response = await apiRequest<CoursesResponse>("/courses");
+  if (!response) {
+    throw new Error("The backend returned an empty response while loading courses.");
+  }
+  return response;
+}
+
+export async function createCourse(course: CourseInput): Promise<CourseMutationResponse | undefined> {
+  return apiRequest<CourseMutationResponse>("/courses", {
+    method: "POST",
+    body: JSON.stringify(course),
+  });
+}
+
+export async function updateCourse(
+  id: string,
+  course: CourseInput,
+): Promise<CourseMutationResponse | undefined> {
+  return apiRequest<CourseMutationResponse>(`/courses/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(course),
+  });
+}
+
+export async function deleteCourse(id: string): Promise<CourseMutationResponse | undefined> {
+  return apiRequest<CourseMutationResponse>(`/courses/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
 // Student interface
 export interface Student {
   _id: string;
