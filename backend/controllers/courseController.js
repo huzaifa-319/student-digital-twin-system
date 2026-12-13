@@ -1,6 +1,19 @@
 const mongoose = require("mongoose");
 const Course = require("../models/course");
 
+const courseFields = [
+    "courseCode",
+    "courseName",
+    "department",
+    "creditHours",
+    "instructor",
+    "semester",
+    "academicYear",
+    "enrolledStudents",
+    "capacity",
+    "status"
+];
+
 const getDuplicateMessage = (error) => {
     if (!error || error.code !== 11000) {
         return null;
@@ -51,9 +64,57 @@ const validateCourseId = (id, res) => {
     return false;
 };
 
+const getCourseData = (body, res) => {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        res.status(400).json({
+            success: false,
+            message: "Course data must be provided as a JSON object."
+        });
+        return null;
+    }
+
+    const unsupportedFields = Object.keys(body).filter(
+        (field) => !courseFields.includes(field)
+    );
+    if (unsupportedFields.length > 0) {
+        res.status(400).json({
+            success: false,
+            message: `Unsupported course field(s): ${unsupportedFields.join(", ")}.`
+        });
+        return null;
+    }
+
+    return body;
+};
+
+const hasDuplicateCourseCode = async (courseCode, excludedId) => {
+    if (typeof courseCode !== "string" || !courseCode.trim()) {
+        return false;
+    }
+
+    const query = { courseCode: courseCode.trim() };
+    if (excludedId) {
+        query._id = { $ne: excludedId };
+    }
+
+    return Boolean(await Course.exists(query));
+};
+
 const createCourse = async (req, res) => {
+    const courseData = getCourseData(req.body, res);
+    if (!courseData) {
+        return;
+    }
+
     try {
-        const course = await Course.create(req.body || {});
+        if (await hasDuplicateCourseCode(courseData.courseCode)) {
+            return res.status(409).json({
+                success: false,
+                message: "A course with this course code already exists."
+            });
+        }
+
+        const course = await Course.create(courseData);
         return res.status(201).json({
             success: true,
             message: "Course created successfully.",
@@ -105,18 +166,29 @@ const updateCourse = async (req, res) => {
         return;
     }
 
+    const courseData = getCourseData(req.body, res);
+    if (!courseData) {
+        return;
+    }
+
     try {
-        const course = await Course.findByIdAndUpdate(
-            req.params.id,
-            req.body || {},
-            { new: true, runValidators: true }
-        );
+        const course = await Course.findById(req.params.id);
         if (!course) {
             return res.status(404).json({
                 success: false,
                 message: "Course not found."
             });
         }
+
+        if (await hasDuplicateCourseCode(courseData.courseCode, course._id)) {
+            return res.status(409).json({
+                success: false,
+                message: "A course with this course code already exists."
+            });
+        }
+
+        Object.assign(course, courseData);
+        await course.save();
 
         return res.status(200).json({
             success: true,

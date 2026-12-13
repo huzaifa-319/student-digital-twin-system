@@ -214,13 +214,64 @@ Soft-delete (set status = INACTIVE).
 
 ### GET /courses
 
-List all courses in catalog.  
-**Roles:** All authenticated  
+List all courses stored in the MongoDB catalog.
+**Response 200:**
+```json
+{
+  "success": true,
+  "count": 1,
+  "data": [
+    {
+      "_id": "675a1234567890abcdef1234",
+      "courseCode": "CS301",
+      "courseName": "Advanced Algorithms",
+      "department": "Computer Science",
+      "creditHours": 4,
+      "instructor": "Dr. Ahmad",
+      "semester": 5,
+      "academicYear": "2026-2027",
+      "enrolledStudents": 0,
+      "capacity": 60,
+      "status": "Active"
+    }
+  ]
+}
+```
+
+### GET /courses/:id
+
+Get one course by MongoDB ObjectId. Returns `400` for an invalid ID or `404` when no course exists.
 
 ### POST /courses
 
-Create a course.  
-**Roles:** DEPT_ADMIN, SYS_ADMIN  
+Create a course. `courseCode`, `courseName`, `department`, `creditHours`, `semester`, and `academicYear` are required. `instructor` is optional; `enrolledStudents`, `capacity`, and `status` default to `0`, `60`, and `"Active"`.
+
+**Request body:**
+```json
+{
+  "courseCode": "CS301",
+  "courseName": "Advanced Algorithms",
+  "department": "Computer Science",
+  "creditHours": 4,
+  "instructor": "Dr. Ahmad",
+  "semester": 5,
+  "academicYear": "2026-2027"
+}
+```
+
+**Response 201:** `{ "success": true, "message": "Course created successfully.", "data": { ... } }`
+
+**Response 400:** Invalid or missing course fields.
+
+**Response 409:** Duplicate course code.
+
+### PUT /courses/:id
+
+Update the supplied course fields. Uses the same validation rules as course creation and returns `400` for an invalid ID or update, `404` when no course exists, and `409` for a duplicate course code.
+
+### DELETE /courses/:id
+
+Delete a course by MongoDB ObjectId. Returns `400` for an invalid ID or `404` when no course exists. A successful response includes the deleted course in `data`.
 
 ### POST /course-offerings
 
