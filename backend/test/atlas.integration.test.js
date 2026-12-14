@@ -72,7 +72,7 @@ test("Atlas-backed integration: all SDTS data modules and API relationships", {
     assert.ok(process.env.MONGO_URI, "MONGO_URI must be configured in backend/.env.");
 
     dns.setServers(["8.8.8.8", "1.1.1.1"]);
-    const databaseName = `sdts_integration_audit_${process.pid}_${Date.now()}`;
+    const databaseName = `sdts_it_${process.pid.toString(36)}_${Date.now().toString(36)}`;
     let server;
     let baseUrl;
     let connected = false;

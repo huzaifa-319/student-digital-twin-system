@@ -25,6 +25,9 @@ const sendError = (res, error, operation) => {
     if (error && (error.name === "ValidationError" || error.name === "CastError")) {
         return res.status(400).json({ success: false, message: error.message });
     }
+    if (process.env.NODE_ENV !== "production") {
+        console.error(`[enrollments] Unable to ${operation} enrollment:`, error);
+    }
     return res.status(500).json({
         success: false,
         message: `Unable to ${operation} enrollment.`
@@ -57,7 +60,9 @@ const readEnrollmentData = (body, res) => {
         if (!validateId(body[field], field.replace("Id", ""), res)) return null;
     }
     if (body.enrolledAt !== undefined
-        && (typeof body.enrolledAt !== "string" || Number.isNaN(Date.parse(body.enrolledAt)))) {
+        && (typeof body.enrolledAt !== "string"
+            || !body.enrolledAt.trim()
+            || Number.isNaN(Date.parse(body.enrolledAt)))) {
         res.status(400).json({
             success: false,
             message: "enrolledAt must be a valid date."
@@ -79,14 +84,23 @@ const increaseCourseCount = async (courseId, session) => {
     );
     if (course) return;
 
-    const exists = await Course.exists({ _id: courseId });
-    if (!exists) {
+    const currentCourse = await Course.findById(courseId).session(session);
+    if (!currentCourse) {
         const error = new Error("Course not found.");
         error.code = "COURSE_NOT_FOUND";
         throw error;
     }
-    const error = new Error("Course is inactive or has reached capacity.");
-    error.code = "CAPACITY_EXCEEDED";
+    if (currentCourse.status !== "Active") {
+        const error = new Error("Course is inactive.");
+        error.code = "COURSE_INACTIVE";
+        throw error;
+    }
+    const error = new Error(
+        currentCourse.enrolledStudents >= currentCourse.capacity
+            ? "Course has reached capacity."
+            : "Course availability changed; retry the enrollment."
+    );
+    error.code = "COURSE_CAPACITY_REACHED";
     throw error;
 };
 
@@ -107,17 +121,18 @@ const decreaseCourseCount = async (courseId, session) => {
 };
 
 const sendBusinessError = (res, error) => {
+    if (!error || typeof error !== "object") return null;
     if (error.code === "COURSE_NOT_FOUND") {
         return res.status(404).json({ success: false, message: error.message });
     }
-    if (error.code === "CAPACITY_EXCEEDED") {
-        return res.status(422).json({ success: false, message: error.message });
+    if (error.code === "COURSE_INACTIVE" || error.code === "COURSE_CAPACITY_REACHED") {
+        return res.status(409).json({ success: false, message: error.message });
     }
     if (error.code === "STUDENT_NOT_FOUND" || error.code === "SEMESTER_NOT_FOUND") {
         return res.status(404).json({ success: false, message: error.message });
     }
     if (error.code === "ENROLLMENT_WINDOW_CLOSED") {
-        return res.status(422).json({ success: false, message: error.message });
+        return res.status(400).json({ success: false, message: error.message });
     }
     return null;
 };
@@ -128,21 +143,21 @@ const createEnrollment = async (req, res) => {
 
     try {
         const enrollment = await withTransaction(async (session) => {
-            const [student, course, semester] = await Promise.all([
-                Student.findById(data.studentId).session(session),
-                Course.findById(data.courseId).session(session),
-                Semester.findById(data.semesterId).session(session)
-            ]);
+            const student = await Student.findById(data.studentId).session(session);
             if (!student) {
                 const error = new Error("Student not found.");
                 error.code = "STUDENT_NOT_FOUND";
                 throw error;
             }
+
+            const course = await Course.findById(data.courseId).session(session);
             if (!course) {
                 const error = new Error("Course not found.");
                 error.code = "COURSE_NOT_FOUND";
                 throw error;
             }
+
+            const semester = await Semester.findById(data.semesterId).session(session);
             if (!semester) {
                 const error = new Error("Semester not found.");
                 error.code = "SEMESTER_NOT_FOUND";

@@ -1,110 +1,194 @@
-import { Avatar } from '../components/ui/Avatar'
-import { Badge } from '../components/ui/Badge'
-import { Button } from '../components/ui/Button'
-import { Icon } from '../components/ui/Icon'
-import { PageHead } from '../components/ui/PageHead'
-import { initialStudents } from '../data/mockData'
-
-const riskSummary = [
-  ['Low risk', '8,991', '72%', 'low'],
-  ['Medium risk', '3,211', '26%', 'medium'],
-  ['High risk', '284', '2%', 'high'],
-] as const
+import { Avatar } from "../components/ui/Avatar";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Icon } from "../components/ui/Icon";
+import { PageHead } from "../components/ui/PageHead";
+import { useEffect, useState } from "react";
+import { getAnalyticsOverview, type AnalyticsOverview } from "../services/api";
 
 export function AnalyticsPage() {
-  const risks = initialStudents.filter((s) => s.risk !== 'Low')
+  const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    async function loadAnalytics() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await getAnalyticsOverview();
+        setAnalytics(response.data);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to load analytics.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadAnalytics();
+  }, []);
 
   return (
     <>
-      <PageHead title="Analytics & Risk Detection" sub="Predictive insights to identify students who need timely support.">
+      {loading && <p>Loading analytics...</p>}
+
+      {error && <p className="error">{error}</p>}
+
+      <PageHead
+        title="Analytics & Risk Detection"
+        sub="Predictive insights to identify students who need timely support."
+      >
         <Button icon="download" secondary>
           Export insights
         </Button>
       </PageHead>
       <div className="risk-summary">
-        {riskSummary.map((x) => (
-          <div className={`card risk-card ${x[3]}`} key={x[0]}>
-            <div>
-              <i />
-              <span>{x[0]}</span>
+        {analytics && (
+          <div className="risk-summary">
+            <div className="card risk-card low">
+              <div>
+                <i />
+                <span>Total Students</span>
+              </div>
+              <strong>{analytics.totalStudents}</strong>
+              <p>Registered students</p>
             </div>
-            <strong>{x[1]}</strong>
-            <p>{x[2]} of student population</p>
+
+            <div className="card risk-card medium">
+              <div>
+                <i />
+                <span>Active Courses</span>
+              </div>
+              <strong>{analytics.activeCourses}</strong>
+              <p>Currently active courses</p>
+            </div>
+
+            <div className="card risk-card high">
+              <div>
+                <i />
+                <span>Enrollments</span>
+              </div>
+              <strong>{analytics.totalEnrollments}</strong>
+              <p>{analytics.activeEnrollments} active enrollments</p>
+            </div>
+
+            <div className="card risk-card low">
+              <div>
+                <i />
+                <span>Average Attendance</span>
+              </div>
+              <strong>
+                {analytics.averageAttendance !== null
+                  ? `${analytics.averageAttendance}%`
+                  : "N/A"}
+              </strong>
+              <p>Overall attendance</p>
+            </div>
+
+            <div className="card risk-card medium">
+              <div>
+                <i />
+                <span>Average GPA</span>
+              </div>
+              <strong>
+                {analytics.averageGpa !== null
+                  ? analytics.averageGpa.toFixed(2)
+                  : "N/A"}
+              </strong>
+              <p>{analytics.gpaUnavailableReason || "Overall GPA"}</p>
+            </div>
           </div>
-        ))}
+        )}
       </div>
-      <div className="card table-card">
-        <div className="table-toolbar">
-          <div>
-            <h3>Students requiring attention</h3>
-            <p>Prioritized by predictive risk score</p>
+      {analytics && (
+        <div className="card table-card">
+          <div className="table-toolbar">
+            <div>
+              <h3>Department Distribution</h3>
+              <p>Number of students in each department</p>
+            </div>
           </div>
-          <select>
-            <option>All risk levels</option>
-            <option>High risk</option>
-          </select>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Student</th>
-              <th>Risk level</th>
-              <th>Key risk factors</th>
-              <th>GPA</th>
-              <th>Attendance</th>
-              <th>Trend</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {risks.map((s, i) => (
-              <tr key={s.id}>
-                <td>
-                  <div className="person">
-                    <Avatar initials={s.initials} color={s.color} small />
-                    <div>
-                      <b>{s.name}</b>
-                      <small>{s.program}</small>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <Badge tone={s.risk.toLowerCase()}>{s.risk} risk</Badge>
-                </td>
-                <td>
-                  <div className="factor-list">
-                    {s.attendance < 80 && <Badge tone="high">Low attendance</Badge>}
-                    <Badge tone="medium">{s.gpa < 2.6 ? 'GPA decline' : 'Missing work'}</Badge>
-                  </div>
-                </td>
-                <td>
-                  <b>{s.gpa}</b>
-                </td>
-                <td>{s.attendance}%</td>
-                <td>
-                  <span className="negative">↘ {3 + i}%</span>
-                </td>
-                <td>
-                  <button className="text-btn">View analysis</button>
-                </td>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Department</th>
+                <th>Students</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="insight card">
-        <span>
-          <Icon name="sparkle" size={22} />
-        </span>
-        <div>
-          <h3>AI insight</h3>
-          <p>
-            Students with attendance below 75% are <b>3.4× more likely</b> to experience a GPA decline. Early outreach
-            within 7 days improves recovery outcomes by 28%.
-          </p>
+            </thead>
+            <tbody>
+              {analytics.departmentDistribution.data.map((department) => (
+                <tr key={department._id}>
+                  <td>{department._id}</td>
+                  <td>{department.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <Button secondary>View recommendations</Button>
-      </div>
+      )}
+      {analytics && (
+        <div className="card table-card">
+          <div className="table-toolbar">
+            <div>
+              <h3>Course Enrollment Distribution</h3>
+              <p>Student enrollments across courses</p>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Course Code</th>
+                <th>Course Name</th>
+                <th>Department</th>
+                <th>Enrollments</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analytics.courseEnrollmentDistribution.data.map((course) => (
+                <tr key={course.courseId}>
+                  <td>{course.courseCode}</td>
+                  <td>{course.courseName}</td>
+                  <td>{course.department}</td>
+                  <td>{course.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {analytics && (
+        <div className="card table-card">
+          <div className="table-toolbar">
+            <div>
+              <h3>Semester Enrollment Distribution</h3>
+              <p>Student enrollments across semesters</p>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Semester</th>
+                <th>Academic Year</th>
+                <th>Enrollments</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analytics.semesterEnrollmentDistribution.data.map((semester) => (
+                <tr key={semester.semesterId}>
+                  <td>{semester.name}</td>
+                  <td>{semester.academicYear}</td>
+                  <td>{semester.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
-  )
+  );
 }

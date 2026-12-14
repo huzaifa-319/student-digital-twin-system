@@ -26,7 +26,11 @@ function extractErrorMessage(body: unknown): string | undefined {
   for (const key of ["message", "error"]) {
     const value = body[key];
     if (typeof value === "string" && value.trim()) return value.trim();
-    if (isRecord(value) && typeof value.message === "string" && value.message.trim()) {
+    if (
+      isRecord(value) &&
+      typeof value.message === "string" &&
+      value.message.trim()
+    ) {
       return value.message.trim();
     }
   }
@@ -39,7 +43,11 @@ function extractErrorMessage(body: unknown): string | undefined {
       : [];
   const messages = entries.flatMap((entry) => {
     if (typeof entry === "string" && entry.trim()) return [entry.trim()];
-    if (isRecord(entry) && typeof entry.message === "string" && entry.message.trim()) {
+    if (
+      isRecord(entry) &&
+      typeof entry.message === "string" &&
+      entry.message.trim()
+    ) {
       return [entry.message.trim()];
     }
     return [];
@@ -88,7 +96,10 @@ export async function apiRequest<T>(
   if (!response.ok) {
     const backendMessage = extractErrorMessage(responseBody);
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
-    throw new ApiRequestError(backendMessage || `Request failed (${status}).`, response.status);
+    throw new ApiRequestError(
+      backendMessage || `Request failed (${status}).`,
+      response.status,
+    );
   }
 
   if (!responseText.trim()) return undefined;
@@ -132,12 +143,16 @@ export interface CourseMutationResponse {
 export async function getCourses(): Promise<CoursesResponse> {
   const response = await apiRequest<CoursesResponse>("/courses");
   if (!response) {
-    throw new Error("The backend returned an empty response while loading courses.");
+    throw new Error(
+      "The backend returned an empty response while loading courses.",
+    );
   }
   return response;
 }
 
-export async function createCourse(course: CourseInput): Promise<CourseMutationResponse | undefined> {
+export async function createCourse(
+  course: CourseInput,
+): Promise<CourseMutationResponse | undefined> {
   return apiRequest<CourseMutationResponse>("/courses", {
     method: "POST",
     body: JSON.stringify(course),
@@ -148,16 +163,24 @@ export async function updateCourse(
   id: string,
   course: CourseInput,
 ): Promise<CourseMutationResponse | undefined> {
-  return apiRequest<CourseMutationResponse>(`/courses/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify(course),
-  });
+  return apiRequest<CourseMutationResponse>(
+    `/courses/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(course),
+    },
+  );
 }
 
-export async function deleteCourse(id: string): Promise<CourseMutationResponse | undefined> {
-  return apiRequest<CourseMutationResponse>(`/courses/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+export async function deleteCourse(
+  id: string,
+): Promise<CourseMutationResponse | undefined> {
+  return apiRequest<CourseMutationResponse>(
+    `/courses/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 // Student interface
@@ -183,7 +206,9 @@ export interface StudentsResponse {
 export async function getStudents(): Promise<StudentsResponse> {
   const response = await apiRequest<StudentsResponse>("/students");
   if (!response) {
-    throw new Error("The backend returned an empty response while loading students.");
+    throw new Error(
+      "The backend returned an empty response while loading students.",
+    );
   }
   return response;
 }
@@ -201,7 +226,10 @@ export interface ApiSemester {
   updatedAt?: string;
 }
 
-export type SemesterInput = Omit<ApiSemester, "_id" | "createdAt" | "updatedAt">;
+export type SemesterInput = Omit<
+  ApiSemester,
+  "_id" | "createdAt" | "updatedAt"
+>;
 
 export interface SemestersResponse {
   success: boolean;
@@ -221,7 +249,9 @@ export interface SemesterMutationResponse extends SemesterResponse {
 export async function getSemesters(): Promise<SemestersResponse> {
   const response = await apiRequest<SemestersResponse>("/semesters");
   if (!response) {
-    throw new Error("The backend returned an empty response while loading semesters.");
+    throw new Error(
+      "The backend returned an empty response while loading semesters.",
+    );
   }
   return response;
 }
@@ -230,10 +260,14 @@ export async function getCurrentSemester(): Promise<ApiSemester | null> {
   try {
     const response = await apiRequest<SemesterResponse>("/semesters/current");
     if (!response) {
-      throw new Error("The backend returned an empty response while loading the current semester.");
+      throw new Error(
+        "The backend returned an empty response while loading the current semester.",
+      );
     }
     if (!response.success || !response.data) {
-      throw new Error("The current semester API returned an unsuccessful response.");
+      throw new Error(
+        "The current semester API returned an unsuccessful response.",
+      );
     }
     return response.data;
   } catch (error) {
@@ -257,18 +291,24 @@ export async function updateSemester(
   id: string,
   semester: SemesterInput,
 ): Promise<SemesterMutationResponse | undefined> {
-  return apiRequest<SemesterMutationResponse>(`/semesters/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify(semester),
-  });
+  return apiRequest<SemesterMutationResponse>(
+    `/semesters/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(semester),
+    },
+  );
 }
 
 export async function deleteSemester(
   id: string,
 ): Promise<SemesterMutationResponse | undefined> {
-  return apiRequest<SemesterMutationResponse>(`/semesters/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  return apiRequest<SemesterMutationResponse>(
+    `/semesters/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 export type EnrollmentStatus = "Active" | "Withdrawn" | "Completed";
@@ -327,7 +367,23 @@ export interface EnrollmentMutationResponse {
 export async function getEnrollments(): Promise<EnrollmentsResponse> {
   const response = await apiRequest<EnrollmentsResponse>("/enrollments");
   if (!response) {
-    throw new Error("The backend returned an empty response while loading enrollments.");
+    throw new Error(
+      "The backend returned an empty response while loading enrollments.",
+    );
+  }
+  return response;
+}
+
+export async function getEnrollmentsByCourse(
+  courseId: string,
+): Promise<EnrollmentsResponse> {
+  const response = await apiRequest<EnrollmentsResponse>(
+    `/enrollments/course/${encodeURIComponent(courseId)}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading course enrollments.",
+    );
   }
   return response;
 }
@@ -345,16 +401,752 @@ export async function updateEnrollment(
   id: string,
   status: EnrollmentStatus,
 ): Promise<EnrollmentMutationResponse | undefined> {
-  return apiRequest<EnrollmentMutationResponse>(`/enrollments/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify({ status }),
-  });
+  return apiRequest<EnrollmentMutationResponse>(
+    `/enrollments/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ status }),
+    },
+  );
 }
 
 export async function withdrawEnrollment(
   id: string,
 ): Promise<EnrollmentMutationResponse | undefined> {
-  return apiRequest<EnrollmentMutationResponse>(`/enrollments/${encodeURIComponent(id)}`, {
+  return apiRequest<EnrollmentMutationResponse>(
+    `/enrollments/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
+
+export interface ApiAttendanceSession {
+  _id: string;
+  course: ApiCourse | string;
+  semester: ApiSemester | string;
+  sessionDate: string;
+  title: string;
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AttendanceSessionInput {
+  courseId: string;
+  semesterId: string;
+  sessionDate: string;
+  title: string;
+  notes?: string;
+}
+
+export interface AttendanceSessionUpdateInput {
+  courseId?: string;
+  semesterId?: string;
+  sessionDate?: string;
+  title?: string;
+  notes?: string;
+}
+
+export interface AttendanceSessionsResponse {
+  success: boolean;
+  count: number;
+  data: ApiAttendanceSession[];
+}
+
+export interface AttendanceSessionResponse {
+  success: boolean;
+  message?: string;
+  data: ApiAttendanceSession;
+}
+
+export interface AttendanceSessionMutationResponse {
+  success: boolean;
+  message: string;
+  data: ApiAttendanceSession;
+}
+
+export interface AttendanceRecordEntryInput {
+  studentId: string;
+  status: AttendanceStatus;
+  note?: string;
+}
+
+export interface AttendanceRecordUpdateInput {
+  status?: AttendanceStatus;
+  note?: string;
+}
+
+export interface ApiAttendanceRecord {
+  _id: string;
+  session: ApiAttendanceSession | string | null;
+  student: Student | string | null;
+  enrollment: ApiEnrollment | string | null;
+  status: AttendanceStatus;
+  note?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AttendanceRecordsResponse {
+  success: boolean;
+  count: number;
+  data: ApiAttendanceRecord[];
+}
+
+export interface MarkAttendanceResponse {
+  success: boolean;
+  data: {
+    saved: number;
+    updated: number;
+  };
+}
+
+export interface AttendanceRecordMutationResponse {
+  success: boolean;
+  message: string;
+  data: ApiAttendanceRecord;
+}
+
+export interface ApiStudentAttendanceSummary {
+  course: ApiCourse | string;
+  semester: ApiSemester | string;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  attendanceRate: number | null;
+}
+
+export interface StudentAttendanceSummaryResponse {
+  success: boolean;
+  count: number;
+  data: ApiStudentAttendanceSummary[];
+}
+
+export interface ApiAttendanceReportRow {
+  student: Student | string | null;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  attendanceRate: number | null;
+}
+
+export interface AttendanceReportResponse {
+  success: boolean;
+  count: number;
+  data: ApiAttendanceReportRow[];
+}
+export async function getAnalyticsOverview(filters?: {
+  page?: number;
+  limit?: number;
+  courseId?: string;
+  semesterId?: string;
+  studentId?: string;
+  department?: string;
+  from?: string;
+  to?: string;
+}): Promise<AnalyticsOverviewResponse> {
+  const search = new URLSearchParams();
+
+  if (filters) {
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") {
+        search.set(key, String(value));
+      }
+    });
+  }
+
+  const query = search.toString();
+
+  const response = await apiRequest<AnalyticsOverviewResponse>(
+    `/analytics/overview${query ? `?${query}` : ""}`,
+  );
+
+  if (!response) {
+    throw new Error("Unable to load analytics overview.");
+  }
+
+  return response;
+}
+function buildQuerySuffix(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value && value.trim()) {
+      search.set(key, value.trim());
+    }
+  }
+  const serialized = search.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+export async function getAttendanceSessions(filters?: {
+  courseId?: string;
+  semesterId?: string;
+  date?: string;
+}): Promise<AttendanceSessionsResponse> {
+  const query = buildQuerySuffix({
+    courseId: filters?.courseId,
+    semesterId: filters?.semesterId,
+    date: filters?.date,
+  });
+  const response = await apiRequest<AttendanceSessionsResponse>(
+    `/attendance/sessions${query}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading attendance sessions.",
+    );
+  }
+  return response;
+}
+
+export async function getAttendanceSession(
+  id: string,
+): Promise<AttendanceSessionResponse> {
+  const response = await apiRequest<AttendanceSessionResponse>(
+    `/attendance/sessions/${encodeURIComponent(id)}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading the attendance session.",
+    );
+  }
+  return response;
+}
+
+export async function createAttendanceSession(
+  payload: AttendanceSessionInput,
+): Promise<AttendanceSessionMutationResponse | undefined> {
+  return apiRequest<AttendanceSessionMutationResponse>("/attendance/sessions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAttendanceSession(
+  id: string,
+  payload: AttendanceSessionUpdateInput,
+): Promise<AttendanceSessionMutationResponse | undefined> {
+  return apiRequest<AttendanceSessionMutationResponse>(
+    `/attendance/sessions/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function deleteAttendanceSession(
+  id: string,
+): Promise<AttendanceSessionMutationResponse | undefined> {
+  return apiRequest<AttendanceSessionMutationResponse>(
+    `/attendance/sessions/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export async function markSessionAttendance(
+  sessionId: string,
+  entries: AttendanceRecordEntryInput[],
+): Promise<MarkAttendanceResponse | undefined> {
+  return apiRequest<MarkAttendanceResponse>(
+    `/attendance/sessions/${encodeURIComponent(sessionId)}/records`,
+    {
+      method: "POST",
+      body: JSON.stringify(entries),
+    },
+  );
+}
+
+export async function updateAttendanceRecord(
+  recordId: string,
+  payload: AttendanceRecordUpdateInput,
+): Promise<AttendanceRecordMutationResponse | undefined> {
+  return apiRequest<AttendanceRecordMutationResponse>(
+    `/attendance/records/${encodeURIComponent(recordId)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function getAttendanceRecords(filters?: {
+  studentId?: string;
+  sessionId?: string;
+  courseId?: string;
+}): Promise<AttendanceRecordsResponse> {
+  const query = buildQuerySuffix({
+    studentId: filters?.studentId,
+    sessionId: filters?.sessionId,
+    courseId: filters?.courseId,
+  });
+  const response = await apiRequest<AttendanceRecordsResponse>(
+    `/attendance/records${query}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading attendance records.",
+    );
+  }
+  return response;
+}
+
+export async function getStudentAttendanceHistory(
+  studentId: string,
+): Promise<AttendanceRecordsResponse> {
+  const response = await apiRequest<AttendanceRecordsResponse>(
+    `/attendance/history/students/${encodeURIComponent(studentId)}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading student attendance history.",
+    );
+  }
+  return response;
+}
+
+export async function getCourseAttendanceHistory(
+  courseId: string,
+): Promise<AttendanceRecordsResponse> {
+  const response = await apiRequest<AttendanceRecordsResponse>(
+    `/attendance/history/courses/${encodeURIComponent(courseId)}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading course attendance history.",
+    );
+  }
+  return response;
+}
+
+export async function getStudentAttendanceSummary(
+  studentId: string,
+): Promise<StudentAttendanceSummaryResponse> {
+  const response = await apiRequest<StudentAttendanceSummaryResponse>(
+    `/attendance/summary/${encodeURIComponent(studentId)}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading student attendance summary.",
+    );
+  }
+  return response;
+}
+
+export async function getAttendanceReport(filters?: {
+  courseId?: string;
+  semesterId?: string;
+}): Promise<AttendanceReportResponse> {
+  const query = buildQuerySuffix({
+    courseId: filters?.courseId,
+    semesterId: filters?.semesterId,
+  });
+  const response = await apiRequest<AttendanceReportResponse>(
+    `/attendance/reports${query}`,
+  );
+  if (!response) {
+    throw new Error(
+      "The backend returned an empty response while loading attendance report.",
+    );
+  }
+  return response;
+}
+
+// ==========================================
+// EXAMINATION AND RESULTS API
+// ==========================================
+
+export interface ApiExamination {
+  _id: string;
+  course: ApiCourse | string;
+  semester: ApiSemester | string;
+  title: string;
+  examDate: string;
+  maxMarks: number;
+  passingMarks: number;
+  published: boolean;
+  publishedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  assessmentCategory:
+    | "Assignment"
+    | "Quiz"
+    | "Midterm"
+    | "Final"
+    | "Project"
+    | "Lab"
+    | "Other";
+
+  weightPercentage: number;
+}
+
+export interface ExaminationInput {
+  courseId: string;
+  semesterId: string;
+  title: string;
+  examDate: string;
+  maxMarks: number;
+  passingMarks: number;
+  assessmentCategory:
+    | "Assignment"
+    | "Quiz"
+    | "Midterm"
+    | "Final"
+    | "Project"
+    | "Lab"
+    | "Other";
+
+  weightPercentage: number;
+}
+
+export interface ExaminationsResponse {
+  success: boolean;
+  count: number;
+  data: ApiExamination[];
+}
+
+export interface ExaminationMutationResponse {
+  success: boolean;
+  message: string;
+  data: ApiExamination;
+}
+
+export interface ExaminationResultEntryInput {
+  studentId: string;
+  marks: number;
+  grade?: string;
+}
+
+export interface ApiExaminationResult {
+  _id: string;
+  examination: ApiExamination | string;
+  student: Student | string;
+  enrollment: ApiEnrollment | string;
+  marks: number;
+  grade?: string;
+  createdAt?: string;
+}
+
+export interface ExaminationResultsResponse {
+  success: boolean;
+  count: number;
+  data: ApiExaminationResult[];
+}
+
+export interface ExaminationStatistics {
+  count: number;
+  averageMarks: number | null;
+  highestMarks: number | null;
+  lowestMarks: number | null;
+  passRate: number | null;
+  failRate: number | null;
+  gradeDistribution: { grade: string; count: number }[];
+  gradeDistributionAvailable: boolean;
+}
+
+// Get all examinations
+export async function getExaminations(): Promise<ExaminationsResponse> {
+  const response = await apiRequest<ExaminationsResponse>("/examinations");
+
+  if (!response) {
+    throw new Error("Unable to load examinations.");
+  }
+
+  return response;
+}
+
+// Create an examination
+export async function createExamination(
+  payload: ExaminationInput,
+): Promise<ExaminationMutationResponse> {
+  const response = await apiRequest<ExaminationMutationResponse>(
+    "/examinations",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response) {
+    throw new Error("Unable to create examination.");
+  }
+
+  return response;
+}
+
+// Update an examination
+export async function updateExamination(
+  id: string,
+  payload: Partial<ExaminationInput>,
+): Promise<ExaminationMutationResponse> {
+  const response = await apiRequest<ExaminationMutationResponse>(
+    `/examinations/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response) {
+    throw new Error("Unable to update examination.");
+  }
+
+  return response;
+}
+
+// Delete an examination
+export async function deleteExamination(id: string): Promise<void> {
+  await apiRequest(`/examinations/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+// Publish examination results
+export async function publishExamination(
+  id: string,
+): Promise<ExaminationMutationResponse> {
+  const response = await apiRequest<ExaminationMutationResponse>(
+    `/examinations/${encodeURIComponent(id)}/publish`,
+    { method: "PUT" },
+  );
+
+  if (!response) {
+    throw new Error("Unable to publish examination.");
+  }
+
+  return response;
+}
+
+// Get examination statistics
+export async function getExaminationStatistics(
+  id: string,
+): Promise<{ success: boolean; data: ExaminationStatistics }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ExaminationStatistics;
+  }>(`/examinations/${encodeURIComponent(id)}/statistics`);
+
+  if (!response) {
+    throw new Error("Unable to load examination statistics.");
+  }
+
+  return response;
+}
+
+// Get saved draft marks
+export async function getPublishedExaminationResults(
+  id: string,
+): Promise<ExaminationResultsResponse> {
+  const response = await apiRequest<ExaminationResultsResponse>(
+    `/results/examination/${encodeURIComponent(id)}`,
+  );
+
+  if (!response) {
+    throw new Error("Unable to load published examination results.");
+  }
+
+  return response;
+}
+// Save marks for multiple students
+export async function createBulkExaminationResults(
+  examId: string,
+  results: ExaminationResultEntryInput[],
+): Promise<ExaminationResultsResponse> {
+  const response = await apiRequest<ExaminationResultsResponse>(
+    "/results/bulk",
+    {
+      method: "POST",
+      body: JSON.stringify({ examId, results }),
+    },
+  );
+
+  if (!response) {
+    throw new Error("Unable to save examination marks.");
+  }
+
+  return response;
+}
+
+// Update an existing student's result
+export async function updateExaminationResult(
+  id: string,
+  payload: { marks?: number; grade?: string },
+): Promise<{ success: boolean; data: ApiExaminationResult }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiExaminationResult;
+  }>(`/results/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+
+  if (!response) {
+    throw new Error("Unable to update examination result.");
+  }
+
+  return response;
+}
+
+export interface StudentTwinData {
+  student: Student;
+
+  academic: {
+    currentCgpa: number | null;
+    gpaAvailable: boolean;
+    gpaUnavailableReason: string | null;
+    completedCourseCreditHours: number;
+    coursePerformance: {
+      course: ApiCourse;
+      semester: ApiSemester;
+      creditHours: number;
+      finalPercentage: number | null;
+      grade: string | null;
+      gradePoints: number | null;
+      status: "COMPLETED" | "INCOMPLETE";
+    }[];
+    semesterPerformance: {
+      semester: ApiSemester;
+      enrollmentCount: number;
+      publishedAssessmentCount: number;
+      averageAssessmentPercentage: number | null;
+      attendanceRate: number | null;
+      gpa: number | null;
+    }[];
+  };
+
+  currentCourses: ApiEnrollment[];
+
+  attendance: {
+    present: number;
+    absent: number;
+    late: number;
+    excused: number;
+    totalSessions: number;
+    attendanceRate: number | null;
+    courseSummaries: {
+      course: ApiCourse;
+      semester: ApiSemester;
+      present: number;
+      absent: number;
+      late: number;
+      excused: number;
+      totalSessions: number;
+      attendanceRate: number | null;
+    }[];
+  };
+
+  examinations: {
+    publishedResults: {
+      examination: ApiExamination;
+      marks: number;
+      maxMarks: number;
+      passingMarks: number;
+      percentage: number;
+      passed: boolean;
+      grade: string | null;
+    }[];
+    averageAssessmentPercentage: number | null;
+    failedAssessmentCount: number;
+    incompleteAssessments: ApiExamination[];
+  };
+
+  progress: {
+    completedCourseCreditHours: number;
+    currentCourseCount: number;
+    degreeCompletionPercentage: number | null;
+    unavailableReason: string;
+  };
+
+  trend: {
+    direction: string;
+    change: number | null;
+    points: {
+      semester: ApiSemester;
+      averageAssessmentPercentage: number;
+    }[];
+  };
+
+  risk: {
+    level: "LOW" | "MEDIUM" | "HIGH" | "INSUFFICIENT_DATA";
+    indicators: {
+      type: string;
+      value: number;
+      reason: string;
+    }[];
+    method: string;
+  };
+}
+
+export interface StudentTwinResponse {
+  success: boolean;
+  data: StudentTwinData;
+}
+
+export async function getStudentTwin(
+  studentId: string,
+): Promise<StudentTwinResponse> {
+  const response = await apiRequest<StudentTwinResponse>(
+    `/twin/${encodeURIComponent(studentId)}`,
+  );
+
+  if (!response) {
+    throw new Error("Unable to load student digital twin.");
+  }
+
+  return response;
+}
+
+// ==========================================
+// ANALYTICS API
+// ==========================================
+
+export interface AnalyticsPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AnalyticsPaginatedData<T> {
+  data: T[];
+  meta: AnalyticsPagination;
+}
+
+export interface AnalyticsOverview {
+  totalStudents: number;
+  activeCourses: number;
+  totalEnrollments: number;
+  activeEnrollments: number;
+  averageAttendance: number | null;
+  averageGpa: number | null;
+  gpaUnavailableReason: string | null;
+  departmentDistribution: AnalyticsPaginatedData<{
+    _id: string;
+    count: number;
+  }>;
+  courseEnrollmentDistribution: AnalyticsPaginatedData<{
+    courseId: string;
+    courseCode: string;
+    courseName: string;
+    department: string;
+    count: number;
+  }>;
+  semesterEnrollmentDistribution: AnalyticsPaginatedData<{
+    semesterId: string;
+    name: string;
+    academicYear: string;
+    count: number;
+  }>;
+}
+
+export interface AnalyticsOverviewResponse {
+  success: boolean;
+  data: AnalyticsOverview;
 }

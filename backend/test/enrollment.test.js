@@ -185,7 +185,8 @@ test("Enrollment API validates, enforces capacity, updates counts, and serves al
         ...body,
         studentId: ids.secondStudent
     });
-    assert.equal(full.status, 422);
+    assert.equal(full.status, 409);
+    assert.match(full.body.message, /capacity/i);
     assert.equal((await request("POST", "/api/enrollments", {})).status, 400);
     assert.equal((await request("POST", "/api/enrollments", {
         ...body,
@@ -195,11 +196,28 @@ test("Enrollment API validates, enforces capacity, updates counts, and serves al
         ...body,
         enrolledAt: "2027-01-01",
         studentId: ids.secondStudent
-    })).status, 422);
+    })).status, 400);
     assert.equal((await request("POST", "/api/enrollments", {
         ...body,
         studentId: new mongoose.Types.ObjectId().toString()
     })).status, 404);
+    assert.equal((await request("POST", "/api/enrollments", {
+        ...body,
+        courseId: new mongoose.Types.ObjectId().toString()
+    })).status, 404);
+    assert.equal((await request("POST", "/api/enrollments", {
+        ...body,
+        semesterId: new mongoose.Types.ObjectId().toString()
+    })).status, 404);
+
+    courses[0].status = "Inactive";
+    const inactiveCourse = await request("POST", "/api/enrollments", {
+        ...body,
+        studentId: ids.secondStudent
+    });
+    assert.equal(inactiveCourse.status, 409);
+    assert.match(inactiveCourse.body.message, /inactive/i);
+    courses[0].status = "Active";
 
     assert.equal((await request("GET", "/api/enrollments")).body.count, 1);
     assert.equal((await request("GET", `/api/enrollments/${enrollmentId}`)).status, 200);
@@ -224,4 +242,38 @@ test("Enrollment API validates, enforces capacity, updates counts, and serves al
     assert.equal(courses[0].enrolledStudents, 0);
     assert.equal((await request("DELETE", `/api/enrollments/${enrollmentId}`)).status, 200);
     assert.equal((await request("DELETE", "/api/enrollments/invalid-id")).status, 400);
+});
+
+test("Unexpected enrollment errors are logged only on the server", async () => {
+    const originalFindOne = Enrollment.findOne;
+    const originalConsoleError = console.error;
+    const previousNodeEnv = process.env.NODE_ENV;
+    const originalError = new Error("database diagnostic detail");
+    const loggedErrors = [];
+    process.env.NODE_ENV = "development";
+    Enrollment.findOne = () => {
+        throw originalError;
+    };
+    console.error = (...args) => loggedErrors.push(args);
+
+    try {
+        const response = await request("POST", "/api/enrollments", {
+            studentId: ids.secondStudent,
+            courseId: ids.course,
+            semesterId: ids.semester,
+            enrolledAt: "2026-08-20"
+        });
+        assert.equal(response.status, 500);
+        assert.deepEqual(response.body, {
+            success: false,
+            message: "Unable to create enrollment."
+        });
+        assert.equal(loggedErrors.length, 1);
+        assert.equal(loggedErrors[0][1], originalError);
+    } finally {
+        Enrollment.findOne = originalFindOne;
+        console.error = originalConsoleError;
+        if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = previousNodeEnv;
+    }
 });
