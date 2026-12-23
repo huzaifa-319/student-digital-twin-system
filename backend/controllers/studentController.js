@@ -1,6 +1,11 @@
 
-const mongoose = require("mongoose");
 const Student = require("../models/student");
+const mongoose = require("mongoose");
+const Enrollment = require("../models/enrollment");
+const Course = require("../models/course");
+const AttendanceRecord = require("../models/attendanceRecord");
+const ExaminationResult = require("../models/examinationResult");
+const Recommendation = require("../models/recommendation");
 
 const validateStudentId = (id, res) => {
     if (mongoose.isObjectIdOrHexString(id)) return true;
@@ -172,35 +177,49 @@ const updateStudent = async (req, res) => {
 
  // Delete student
 const deleteStudent = async (req, res) => {
-    if (!validateStudentId(req.params.id, res)) {
-        return;
-    }
+    if (!validateStudentId(req.params.id, res)) return;
+    const session = await mongoose.startSession();
     try {
-        const student = await Student.findByIdAndDelete(
-            req.params.id
-        );
-
-        if (!student) {
-            return res.status(404).json({
-                success: false,
-                message: "Student not found"
-            });
-        }
-
-        res.status(200).json({
+        let student;
+        await session.withTransaction(async () => {
+            student = await Student.findById(req.params.id).session(session);
+            if (!student) return;
+            const activeEnrollments = await Enrollment.find({
+                student: student._id,
+                status: "Active",
+            }).select("course").session(session);
+            const activeCounts = new Map();
+            for (const enrollment of activeEnrollments) {
+                const key = String(enrollment.course);
+                activeCounts.set(key, (activeCounts.get(key) || 0) + 1);
+            }
+            for (const [courseId, count] of activeCounts) {
+                const course = await Course.findById(courseId).session(session);
+                if (course) {
+                    course.enrolledStudents = Math.max(0, Number(course.enrolledStudents || 0) - count);
+                    await course.save({ session });
+                }
+            }
+            await Promise.all([
+                Enrollment.deleteMany({ student: student._id }).session(session),
+                AttendanceRecord.deleteMany({ student: student._id }).session(session),
+                ExaminationResult.deleteMany({ student: student._id }).session(session),
+                Recommendation.deleteMany({ student: student._id }).session(session),
+            ]);
+            await Student.deleteOne({ _id: student._id }).session(session);
+        });
+        if (!student) return res.status(404).json({ success: false, message: "Student not found" });
+        return res.status(200).json({
             success: true,
-            message: "Student deleted successfully!",
+            message: "Student and all related academic records deleted successfully.",
             data: student
         });
-
     } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: error.message
-        });
+        return res.status(500).json({ success: false, message: error.message });
+    } finally {
+        await session.endSession();
     }
 };
-
 
 
 

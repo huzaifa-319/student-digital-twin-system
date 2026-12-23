@@ -123,7 +123,7 @@ const readExamData = (body, res, partial = false) => {
     });
     return null;
   }
-  return data;
+
   if (
     data.maxMarks !== undefined &&
     data.passingMarks !== undefined &&

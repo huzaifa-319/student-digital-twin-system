@@ -14,6 +14,8 @@ const analyticsRoutes = require("../routes/analyticsRoutes");
 
 const original = {
     studentCount: Student.countDocuments,
+    studentFind: Student.find,
+    studentFindById: Student.findById,
     studentAggregate: Student.aggregate,
     courseCount: Course.countDocuments,
     courseFind: Course.find,
@@ -36,6 +38,9 @@ const query = (value) => ({
     },
     select() {
         return this;
+    },
+    lean() {
+        return Promise.resolve(value);
     },
     skip() {
         return this;
@@ -128,6 +133,8 @@ before(async () => {
     };
 
     Student.countDocuments = async () => 1;
+    Student.find = () => query([]);
+    Student.findById = () => query(null);
     Student.aggregate = async () => [
         { _id: "Computer Science", count: 1 },
         { _id: "Data Science", count: 2 }
@@ -141,6 +148,11 @@ before(async () => {
                 { courseId: ids.course, courseCode: "ANL101", courseName: "Analytics Course", count: 2 },
                 { courseId: new mongoose.Types.ObjectId(), courseCode: "ANL102", courseName: "Other", count: 1 }
             ]
+            : pipeline.some((stage) => stage.$group && stage.$group._id === "$course.department")
+                ? [
+                    { _id: "Computer Science", count: 2 },
+                    { _id: "Data Science", count: 1 }
+                ]
             : [{ semesterId: ids.semester, name: "Fall", academicYear: "2026-2027", count: 2 }]
     );
     AttendanceSession.find = () => query([attendanceSession]);
@@ -174,6 +186,8 @@ after(async () => {
         });
     }
     Student.countDocuments = original.studentCount;
+    Student.find = original.studentFind;
+    Student.findById = original.studentFindById;
     Student.aggregate = original.studentAggregate;
     Course.countDocuments = original.courseCount;
     Course.find = original.courseFind;
@@ -198,6 +212,10 @@ test("Analytics APIs return persisted metrics, trends, filters, and pagination",
     assert.equal(overview.body.data.averageGpa, null);
     assert.equal(overview.body.data.courseEnrollmentDistribution.meta.total, 2);
     assert.equal(overview.body.data.courseEnrollmentDistribution.data.length, 1);
+    assert.deepEqual(
+        overview.body.data.departmentEnrollmentDistribution.data.map((item) => [item._id, item.count]),
+        [["Computer Science", 2], ["Data Science", 1]]
+    );
 
     const enrollments = await request("/api/analytics/enrollments?page=1&limit=1");
     assert.equal(enrollments.body.data.courseDistribution.meta.total, 2);
@@ -214,6 +232,12 @@ test("Analytics APIs return persisted metrics, trends, filters, and pagination",
     assert.equal(performance.status, 200);
     assert.equal(performance.body.averageGpa, null);
     assert.equal(performance.body.data.data[0].assessmentCount, 2);
+    const trendOnly = await request("/api/analytics/performance?summaryOnly=true");
+    assert.equal(trendOnly.status, 200);
+    assert.deepEqual(trendOnly.body.data.data, []);
+    assert.equal(trendOnly.body.semesterTrend[0].averageAssessmentPercentage, 60);
+    assert.equal(JSON.stringify(trendOnly.body).includes("Analytics Student"), false);
+    assert.equal((await request("/api/analytics/performance?summaryOnly=perhaps")).status, 400);
     assert.equal((await request("/api/analytics/overview?page=0")).status, 400);
     assert.equal((await request("/api/analytics/attendance?courseId=invalid")).status, 400);
 });

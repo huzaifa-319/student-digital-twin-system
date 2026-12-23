@@ -1,5 +1,12 @@
 const mongoose = require("mongoose");
 const Semester = require("../models/semester");
+const Enrollment = require("../models/enrollment");
+const Course = require("../models/course");
+const Examination = require("../models/examination");
+const ExaminationResult = require("../models/examinationResult");
+const AttendanceSession = require("../models/attendanceSession");
+const AttendanceRecord = require("../models/attendanceRecord");
+const Settings = require("../models/settings");
 
 const semesterFields = [
     "name",
@@ -164,18 +171,55 @@ const updateSemester = async (req, res) => {
 
 const deleteSemester = async (req, res) => {
     if (!validateId(req.params.id, res)) return;
+    const session = await mongoose.startSession();
     try {
-        const semester = await Semester.findByIdAndDelete(req.params.id);
-        if (!semester) {
-            return res.status(404).json({ success: false, message: "Semester not found." });
-        }
+        let semester;
+        await session.withTransaction(async () => {
+            semester = await Semester.findById(req.params.id).session(session);
+            if (!semester) return;
+            const [examinations, attendanceSessions, activeEnrollments] = await Promise.all([
+                Examination.find({ semester: semester._id }).select("_id").session(session),
+                AttendanceSession.find({ semester: semester._id }).select("_id").session(session),
+                Enrollment.find({ semester: semester._id, status: "Active" }).select("course").session(session),
+            ]);
+            const activeCounts = new Map();
+            for (const enrollment of activeEnrollments) {
+                const key = String(enrollment.course);
+                activeCounts.set(key, (activeCounts.get(key) || 0) + 1);
+            }
+            for (const [courseId, count] of activeCounts) {
+                const course = await Course.findById(courseId).session(session);
+                if (course) {
+                    course.enrolledStudents = Math.max(0, Number(course.enrolledStudents || 0) - count);
+                    await course.save({ session });
+                }
+            }
+            const examIds = examinations.map((item) => item._id);
+            const attendanceSessionIds = attendanceSessions.map((item) => item._id);
+            await Promise.all([
+                Enrollment.deleteMany({ semester: semester._id }).session(session),
+                ExaminationResult.deleteMany({ examination: { $in: examIds } }).session(session),
+                Examination.deleteMany({ semester: semester._id }).session(session),
+                AttendanceRecord.deleteMany({ session: { $in: attendanceSessionIds } }).session(session),
+                AttendanceSession.deleteMany({ semester: semester._id }).session(session),
+                Settings.updateMany(
+                    { defaultSemester: semester._id },
+                    { $set: { defaultSemester: null } },
+                    { session },
+                ),
+            ]);
+            await Semester.deleteOne({ _id: semester._id }).session(session);
+        });
+        if (!semester) return res.status(404).json({ success: false, message: "Semester not found." });
         return res.status(200).json({
             success: true,
-            message: "Semester deleted successfully.",
+            message: "Semester and all related enrollments, assessments, results, and attendance records deleted successfully.",
             data: semester
         });
     } catch (error) {
         return sendError(res, error, "delete");
+    } finally {
+        await session.endSession();
     }
 };
 

@@ -3,22 +3,25 @@ const Enrollment = require("../models/enrollment");
 const Examination = require("../models/examination");
 const ExaminationResult = require("../models/examinationResult");
 const Student = require("../models/student");
+const Settings = require("../models/settings");
 
 const referenceId = (reference) =>
   reference && reference._id ? reference._id : reference;
-const calculateGradePoint = (percentage) => {
+const calculateGradePoint = (percentage, gradingRules) => {
   const rounded = Math.round(percentage);
 
-  if (rounded >= 80) return { grade: "A", points: 4.0 };
-  if (rounded >= 76) return { grade: "A-", points: 3.8 };
-  if (rounded >= 72) return { grade: "B+", points: 3.5 };
-  if (rounded >= 68) return { grade: "B", points: 3.0 };
-  if (rounded >= 64) return { grade: "B-", points: 2.8 };
-  if (rounded >= 60) return { grade: "C+", points: 2.5 };
-  if (rounded >= 55) return { grade: "C", points: 2.0 };
-  if (rounded >= 50) return { grade: "D", points: 1.0 };
+  const matchedRule = gradingRules.find(
+    (rule) => rounded >= rule.minPercentage && rounded <= rule.maxPercentage,
+  );
 
-  return { grade: "F", points: 0.0 };
+  if (!matchedRule) {
+    throw new Error(`No grading rule found for percentage: ${rounded}`);
+  }
+
+  return {
+    grade: matchedRule.grade,
+    points: matchedRule.gradePoints,
+  };
 };
 const calculateAttendance = (records) => {
   const counts = { present: 0, absent: 0, late: 0, excused: 0 };
@@ -39,6 +42,17 @@ const calculateAttendance = (records) => {
 const buildStudentTwin = async (studentId) => {
   const student = await Student.findById(studentId);
   if (!student) return null;
+  let settings = await Settings.findOne().select("gradingRules");
+
+  if (!settings) {
+    settings = await Settings.create({});
+  }
+
+  const gradingRules = settings.gradingRules || [];
+
+  if (!gradingRules.length) {
+    throw new Error("Grading rules are not configured in Settings.");
+  }
 
   const [enrollments, attendanceRecords, allExaminations] = await Promise.all([
     Enrollment.find({ student: studentId })
@@ -186,6 +200,7 @@ const buildStudentTwin = async (studentId) => {
       if (!hasResult) incompleteAssessments.push(exam);
     }
   }
+
   const coursePerformance = [];
 
   for (const enrollment of enrollments) {
@@ -236,13 +251,12 @@ const buildStudentTwin = async (studentId) => {
 
     const finalPercentage = weightedAssessments.reduce((sum, exam) => {
       const result = resultByExaminationId.get(String(exam._id));
-
       const assessmentPercentage = (result.marks / exam.maxMarks) * 100;
 
       return sum + assessmentPercentage * (exam.weightPercentage / 100);
     }, 0);
 
-    const finalGrade = calculateGradePoint(finalPercentage);
+    const finalGrade = calculateGradePoint(finalPercentage, gradingRules);
 
     coursePerformance.push({
       course: enrollment.course,
@@ -253,41 +267,44 @@ const buildStudentTwin = async (studentId) => {
       gradePoints: finalGrade.points,
       status: "COMPLETED",
     });
-    const calculateWeightedGpa = (courses) => {
-      const gradedCourses = courses.filter(
-        (course) =>
-          course.status === "COMPLETED" &&
-          Number.isFinite(Number(course.creditHours)) &&
-          Number(course.creditHours) > 0,
-      );
+  }
 
-      const totalCreditHours = gradedCourses.reduce(
-        (sum, course) => sum + Number(course.creditHours),
-        0,
-      );
+  // GPA calculation OUTSIDE the enrollment loop
 
-      if (!totalCreditHours) return null;
+  const calculateWeightedGpa = (courses) => {
+    const gradedCourses = courses.filter(
+      (course) =>
+        course.status === "COMPLETED" &&
+        Number.isFinite(Number(course.creditHours)) &&
+        Number(course.creditHours) > 0,
+    );
 
-      const weightedPoints = gradedCourses.reduce(
-        (sum, course) => sum + course.gradePoints * Number(course.creditHours),
-        0,
-      );
+    const totalCreditHours = gradedCourses.reduce(
+      (sum, course) => sum + Number(course.creditHours),
+      0,
+    );
 
-      return Math.round((weightedPoints / totalCreditHours) * 100) / 100;
-    };
+    if (!totalCreditHours) return null;
 
-    const currentCgpa = calculateWeightedGpa(coursePerformance);
-    const gpaAvailable = currentCgpa !== null;
+    const weightedPoints = gradedCourses.reduce(
+      (sum, course) => sum + course.gradePoints * Number(course.creditHours),
+      0,
+    );
 
-    for (const semesterSummary of semesterPerformance) {
-      const semesterId = referenceId(semesterSummary.semester);
+    return Math.round((weightedPoints / totalCreditHours) * 100) / 100;
+  };
 
-      const semesterCourses = coursePerformance.filter(
-        (course) => String(referenceId(course.semester)) === String(semesterId),
-      );
+  const currentCgpa = calculateWeightedGpa(coursePerformance);
+  const gpaAvailable = currentCgpa !== null;
 
-      semesterSummary.gpa = calculateWeightedGpa(semesterCourses);
-    }
+  for (const semesterSummary of semesterPerformance) {
+    const semesterId = referenceId(semesterSummary.semester);
+
+    const semesterCourses = coursePerformance.filter(
+      (course) => String(referenceId(course.semester)) === String(semesterId),
+    );
+
+    semesterSummary.gpa = calculateWeightedGpa(semesterCourses);
   }
   const failedAssessments = resultRows.filter(
     (result) => !result.passed,

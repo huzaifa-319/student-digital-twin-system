@@ -1,5 +1,11 @@
 const mongoose = require("mongoose");
 const Course = require("../models/course");
+const Enrollment = require("../models/enrollment");
+const Examination = require("../models/examination");
+const ExaminationResult = require("../models/examinationResult");
+const AttendanceSession = require("../models/attendanceSession");
+const AttendanceRecord = require("../models/attendanceRecord");
+const Recommendation = require("../models/recommendation");
 
 const courseFields = [
     "courseCode",
@@ -201,26 +207,39 @@ const updateCourse = async (req, res) => {
 };
 
 const deleteCourse = async (req, res) => {
-    if (!validateCourseId(req.params.id, res)) {
-        return;
-    }
-
+    if (!validateCourseId(req.params.id, res)) return;
+    const session = await mongoose.startSession();
     try {
-        const course = await Course.findByIdAndDelete(req.params.id);
-        if (!course) {
-            return res.status(404).json({
-                success: false,
-                message: "Course not found."
-            });
-        }
-
+        let course;
+        await session.withTransaction(async () => {
+            course = await Course.findById(req.params.id).session(session);
+            if (!course) return;
+            const [examinations, attendanceSessions] = await Promise.all([
+                Examination.find({ course: course._id }).select("_id").session(session),
+                AttendanceSession.find({ course: course._id }).select("_id").session(session),
+            ]);
+            const examIds = examinations.map((item) => item._id);
+            const attendanceSessionIds = attendanceSessions.map((item) => item._id);
+            await Promise.all([
+                Enrollment.deleteMany({ course: course._id }).session(session),
+                ExaminationResult.deleteMany({ examination: { $in: examIds } }).session(session),
+                Examination.deleteMany({ course: course._id }).session(session),
+                AttendanceRecord.deleteMany({ session: { $in: attendanceSessionIds } }).session(session),
+                AttendanceSession.deleteMany({ course: course._id }).session(session),
+                Recommendation.deleteMany({ course: course._id }).session(session),
+            ]);
+            await Course.deleteOne({ _id: course._id }).session(session);
+        });
+        if (!course) return res.status(404).json({ success: false, message: "Course not found." });
         return res.status(200).json({
             success: true,
-            message: "Course deleted successfully.",
+            message: "Course and all related enrollments, assessments, results, attendance, and recommendations deleted successfully.",
             data: course
         });
     } catch (error) {
         return sendCourseError(res, error, "delete");
+    } finally {
+        await session.endSession();
     }
 };
 
