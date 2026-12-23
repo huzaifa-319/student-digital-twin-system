@@ -4,7 +4,7 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Icon } from '../components/ui/Icon'
 import { PageHead } from '../components/ui/PageHead'
-import { apiRequest, type Student as ApiStudent } from '../services/api'
+import { apiRequest, getStudentTwin, type Student as ApiStudent } from '../services/api'
 import type { Student } from '../types'
 import { StudentProfilePage } from './StudentProfilePage'
 
@@ -103,6 +103,19 @@ export function StudentsPage({
       }
 
       const createdStudent = response.data
+      let createdGpa = Number.NaN
+      let createdAttendance = Number.NaN
+      let createdRisk: Student['risk'] = 'N/A' as Student['risk']
+      try {
+        const twin = (await getStudentTwin(createdStudent._id)).data
+        if (twin.academic.gpaAvailable && twin.academic.currentCgpa !== null) createdGpa = twin.academic.currentCgpa
+        if (twin.attendance.attendanceRate !== null) createdAttendance = twin.attendance.attendanceRate
+        if (twin.risk.level === 'LOW') createdRisk = 'Low'
+        else if (twin.risk.level === 'MEDIUM') createdRisk = 'Medium'
+        else if (twin.risk.level === 'HIGH') createdRisk = 'High'
+      } catch {
+        // A newly registered student may not have academic records yet.
+      }
       const initials =
         createdStudent.name
           .split(/\s+/)
@@ -119,9 +132,9 @@ export function StudentsPage({
           email: createdStudent.email,
           program: createdStudent.department,
           year: `Semester ${createdStudent.semester}`,
-          gpa: Number.NaN,
-          attendance: Number.NaN,
-          risk: 'N/A' as Student['risk'],
+          gpa: createdGpa,
+          attendance: createdAttendance,
+          risk: createdRisk,
           initials,
           color: '#2563eb',
         },

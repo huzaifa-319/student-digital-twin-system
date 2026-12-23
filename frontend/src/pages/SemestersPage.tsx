@@ -1106,6 +1106,14 @@ function SemesterManagementPage() {
         setCurrentSemester((currentSemesterItem) =>
           currentSemesterItem?._id === semester._id ? null : currentSemesterItem,
         );
+        setEnrollments((currentEnrollments) =>
+          currentEnrollments.filter((enrollment) => {
+            const semesterId = typeof enrollment.semester === "string"
+              ? enrollment.semester
+              : enrollment.semester?._id;
+            return semesterId !== semester._id;
+          }),
+        );
         setSuccessMessage(response.message || "Semester deleted successfully.");
         void loadSemesters();
       }

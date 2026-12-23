@@ -61,11 +61,16 @@ export async function apiRequest<T>(
   options: RequestInit = {},
 ): Promise<T | undefined> {
   let response: Response;
+  const token =
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem("sdts_token")
+      : null;
   try {
     response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...options,
       headers: {
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
     });
@@ -1131,6 +1136,10 @@ export interface AnalyticsOverview {
     _id: string;
     count: number;
   }>;
+  departmentEnrollmentDistribution: AnalyticsPaginatedData<{
+    _id: string;
+    count: number;
+  }>;
   courseEnrollmentDistribution: AnalyticsPaginatedData<{
     courseId: string;
     courseCode: string;
@@ -1149,4 +1158,359 @@ export interface AnalyticsOverview {
 export interface AnalyticsOverviewResponse {
   success: boolean;
   data: AnalyticsOverview;
+}
+
+export interface SemesterPerformancePoint {
+  semester: {
+    _id: string;
+    name: string;
+    academicYear: string;
+    startDate: string;
+  };
+  averageAssessmentPercentage: number;
+}
+
+export interface AnalyticsPerformanceResponse {
+  success: boolean;
+  averageGpa: number | null;
+  gpaUnavailableReason: string | null;
+  semesterTrend: SemesterPerformancePoint[];
+}
+
+export interface RiskDistribution {
+  low: number;
+  medium: number;
+  high: number;
+  insufficientData: number;
+  totalStudents: number;
+  studentsWithData: number;
+  dataAvailable: boolean;
+  attendancePolicy: string;
+}
+
+export interface RiskDistributionResponse {
+  success: boolean;
+  data: RiskDistribution;
+}
+
+export interface DashboardActivity {
+  type:
+    | "examination"
+    | "enrollment"
+    | "attendance"
+    | "course"
+    | "recommendation"
+    | "user";
+  title: string;
+  detail: string;
+  timestamp: string;
+}
+
+export interface RecentActivityResponse {
+  success: boolean;
+  data: DashboardActivity[];
+}
+
+export async function getAnalyticsPerformance(
+  limit = 100,
+): Promise<AnalyticsPerformanceResponse> {
+  const response = await apiRequest<AnalyticsPerformanceResponse>(
+    `/analytics/performance?page=1&limit=${encodeURIComponent(String(limit))}&summaryOnly=true`,
+  );
+  if (!response) throw new Error("Unable to load academic performance trends.");
+  return response;
+}
+
+export async function getRiskDistribution(): Promise<RiskDistributionResponse> {
+  const response = await apiRequest<RiskDistributionResponse>(
+    "/analytics/risk-distribution",
+  );
+  if (!response) throw new Error("Unable to load student risk distribution.");
+  return response;
+}
+
+export async function getRecentActivity(): Promise<RecentActivityResponse> {
+  const response = await apiRequest<RecentActivityResponse>(
+    "/analytics/activity",
+  );
+  if (!response) throw new Error("Unable to load recent activity.");
+  return response;
+}
+
+// ==========================================
+// AUTHENTICATION, USERS, SETTINGS & RECOMMENDATIONS
+// ==========================================
+
+export interface ApiUser {
+  _id: string;
+  name: string;
+  email: string;
+  role: "SUPER_ADMIN" | "ADMIN" | "FACULTY" | "STUDENT";
+  department: string;
+  studentId: string;
+  status: "ACTIVE" | "INACTIVE";
+  lastLoginAt?: string | null;
+  createdAt?: string;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  data: { token: string; user: ApiUser };
+}
+
+export async function login(
+  email: string,
+  password: string,
+): Promise<AuthResponse> {
+  const response = await apiRequest<AuthResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response)
+    throw new Error("The backend returned an empty login response.");
+  localStorage.setItem("sdts_token", response.data.token);
+  localStorage.setItem("sdts_user", JSON.stringify(response.data.user));
+  return response;
+}
+
+export async function getCurrentUser(): Promise<{
+  success: boolean;
+  data: ApiUser;
+}> {
+  const response = await apiRequest<{ success: boolean; data: ApiUser }>(
+    "/auth/me",
+  );
+  if (!response) throw new Error("Unable to load the current user.");
+  return response;
+}
+
+export interface UsersResponse {
+  success: boolean;
+  data: ApiUser[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+  stats: {
+    total: number;
+    active: number;
+    inactive: number;
+    administrators: number;
+    faculty: number;
+    students: number;
+  };
+}
+
+export async function getUsers(
+  filters: Record<string, string | number> = {},
+): Promise<UsersResponse> {
+  const query = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "" && value !== undefined) query.set(key, String(value));
+  });
+  const response = await apiRequest<UsersResponse>(
+    `/users${query.size ? `?${query}` : ""}`,
+  );
+  if (!response) throw new Error("Unable to load users.");
+  return response;
+}
+
+export async function createUser(
+  payload: Record<string, unknown>,
+): Promise<{ success: boolean; data: ApiUser; message: string }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiUser;
+    message: string;
+  }>("/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  if (!response) throw new Error("Unable to create user.");
+  return response;
+}
+
+export async function updateUser(
+  id: string,
+  payload: Record<string, unknown>,
+): Promise<{ success: boolean; data: ApiUser; message: string }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiUser;
+    message: string;
+  }>(`/users/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  if (!response) throw new Error("Unable to update user.");
+  return response;
+}
+
+export async function deleteUser(
+  id: string,
+  deactivate = true,
+): Promise<{ success: boolean; message: string }> {
+  const response = await apiRequest<{ success: boolean; message: string }>(
+    `/users/${encodeURIComponent(id)}${deactivate ? "" : "?hard=true"}`,
+    { method: "DELETE" },
+  );
+  if (!response) throw new Error("Unable to update user.");
+  return response;
+}
+
+export interface ApiGradingRule {
+  grade: string;
+  minPercentage: number;
+  maxPercentage: number;
+  gradePoints: number;
+}
+
+export interface ApiSettings {
+  _id?: string;
+  universityName: string;
+  logoUrl: string;
+  institutionEmail: string;
+  contactNumber: string;
+  address: string;
+  academicYear: string;
+  defaultSemester: string | null;
+  timezone: string;
+  attendanceThreshold: number;
+  recommendationThreshold: number;
+  gradingScale: string;
+  gradingRules: ApiGradingRule[];
+  notifications: {
+    email: boolean;
+    academicAlerts: boolean;
+    attendanceAlerts: boolean;
+    examinationResults: boolean;
+    recommendations: boolean;
+  };
+  appearance: {
+    theme: "light" | "dark" | "system";
+    sidebarCompact: boolean;
+  };
+}
+export async function getSettings(): Promise<{
+  success: boolean;
+  data: ApiSettings;
+}> {
+  const response = await apiRequest<{ success: boolean; data: ApiSettings }>(
+    "/settings",
+  );
+  if (!response) throw new Error("Unable to load settings.");
+  return response;
+}
+
+export async function updateSettings(
+  payload: Partial<ApiSettings>,
+): Promise<{ success: boolean; data: ApiSettings; message: string }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiSettings;
+    message: string;
+  }>("/settings", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  if (!response) throw new Error("Unable to save settings.");
+  return response;
+}
+
+export interface ApiRecommendation {
+  _id: string;
+  student: Student | string | null;
+  type: string;
+  category:
+    | "Academic Performance"
+    | "Attendance"
+    | "Course Improvement"
+    | "Academic Progress"
+    | "Study Planning";
+  title: string;
+  description: string;
+  reason: string;
+  suggestedAction: string;
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "DISMISSED";
+  evidence: Record<string, unknown>;
+  course?: ApiCourse | string | null;
+  history?: { status: string; changedAt: string }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecommendationsResponse {
+  success: boolean;
+  data: ApiRecommendation[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+  stats: {
+    total: number;
+    high: number;
+    medium: number;
+    low: number;
+    completed: number;
+    pending: number;
+  };
+}
+
+export async function getRecommendations(
+  filters: Record<string, string | number> = {},
+): Promise<RecommendationsResponse> {
+  const query = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "" && value !== undefined) query.set(key, String(value));
+  });
+  const response = await apiRequest<RecommendationsResponse>(
+    `/recommendations${query.size ? `?${query}` : ""}`,
+  );
+  if (!response) throw new Error("Unable to load recommendations.");
+  return response;
+}
+
+export async function getRecommendation(
+  id: string,
+): Promise<{ success: boolean; data: ApiRecommendation }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiRecommendation;
+  }>(`/recommendations/details/${encodeURIComponent(id)}`);
+  if (!response) throw new Error("Unable to load recommendation.");
+  return response;
+}
+
+export async function generateRecommendationsForStudent(
+  studentId: string,
+): Promise<{ success: boolean; data: ApiRecommendation[] }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiRecommendation[];
+  }>(`/recommendations/generate/${encodeURIComponent(studentId)}`, {
+    method: "POST",
+  });
+  if (!response) throw new Error("Unable to generate recommendations.");
+  return response;
+}
+
+export async function updateRecommendationStatus(
+  id: string,
+  status: ApiRecommendation["status"],
+): Promise<{ success: boolean; data: ApiRecommendation }> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: ApiRecommendation;
+  }>(`/recommendations/${encodeURIComponent(id)}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+  if (!response) throw new Error("Unable to update recommendation.");
+  return response;
+}
+
+export async function deleteRecommendation(
+  id: string,
+): Promise<{ success: boolean }> {
+  const response = await apiRequest<{ success: boolean }>(
+    `/recommendations/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  if (!response) throw new Error("Unable to delete recommendation.");
+  return response;
 }

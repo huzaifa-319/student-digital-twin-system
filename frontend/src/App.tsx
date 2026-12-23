@@ -15,11 +15,13 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { SimulatorPage } from "./pages/SimulatorPage";
 import { StudentsPage } from "./pages/StudentsPage";
 import { UsersPage } from "./pages/UsersPage";
-import { getStudents } from "./services/api";
+import { getStudentTwin, getStudents } from "./services/api";
 import type { PageName, Student } from "./types";
 
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(() =>
+    typeof localStorage !== "undefined" && Boolean(localStorage.getItem("sdts_token")),
+  );
   const [page, setPage] = useState<PageName>("Overview");
   const [students, setStudents] = useState<Student[]>(initialStudents);
   const [studentsLoading, setStudentsLoading] = useState(true);
@@ -40,27 +42,48 @@ export default function App() {
         }
 
         if (!cancelled) {
-          setStudents(
-            response.data.map((student) => ({
-              id: student.studentId,
-              mongoId: student._id,
-              name: student.name,
-              email: student.email,
-              program: student.department,
-              year: `Semester ${student.semester}`,
-              gpa: Number.NaN,
-              attendance: Number.NaN,
-              risk: "N/A" as Student["risk"],
-              initials:
-                student.name
-                  .split(/\s+/)
-                  .map((part) => part[0] ?? "")
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase() || "ST",
-              color: "#4f46e5",
-            })),
+          const enrichedStudents = await Promise.all(
+            response.data.map(async (student) => {
+              let gpa = Number.NaN;
+              let attendance = Number.NaN;
+              let risk: Student["risk"] = "N/A" as Student["risk"];
+              try {
+                const twinResponse = await getStudentTwin(student._id);
+                const twin = twinResponse.data;
+                if (twin.academic.gpaAvailable && twin.academic.currentCgpa !== null) {
+                  gpa = twin.academic.currentCgpa;
+                }
+                if (twin.attendance.attendanceRate !== null) {
+                  attendance = twin.attendance.attendanceRate;
+                }
+                if (twin.risk.level === "LOW") risk = "Low";
+                else if (twin.risk.level === "MEDIUM") risk = "Medium";
+                else if (twin.risk.level === "HIGH") risk = "High";
+              } catch {
+                // Keep the profile visible when one student's twin is unavailable.
+              }
+              return {
+                id: student.studentId,
+                mongoId: student._id,
+                name: student.name,
+                email: student.email,
+                program: student.department,
+                year: `Semester ${student.semester}`,
+                gpa,
+                attendance,
+                risk,
+                initials:
+                  student.name
+                    .split(/\s+/)
+                    .map((part) => part[0] ?? "")
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase() || "ST",
+                color: "#4f46e5",
+              };
+            }),
           );
+          if (!cancelled) setStudents(enrichedStudents);
         }
       } catch (error) {
         if (!cancelled) {
@@ -137,6 +160,8 @@ export default function App() {
           onToggleSidebar={() => setSidebar(!sidebar)}
           onToggleProfile={() => setProfileOpen(!profileOpen)}
           onLogout={() => {
+            localStorage.removeItem("sdts_token");
+            localStorage.removeItem("sdts_user");
             setLoggedIn(false);
             setProfileOpen(false);
             setSidebar(false);

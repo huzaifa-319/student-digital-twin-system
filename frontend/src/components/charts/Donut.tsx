@@ -1,12 +1,26 @@
-export function Donut({ value, label, color = '#2563eb' }: { value: number; label: string; color?: string }) {
+export type DonutSegment = {
+  label: string;
+  value: number;
+  color: string;
+  className: string;
+};
+
+export function Donut({ segments, total }: { segments: DonutSegment[]; total: number }) {
+  let accumulated = 0;
+  const stops = segments.map((segment) => {
+    const start = accumulated;
+    accumulated += total ? (segment.value / total) * 100 : 0;
+    return `${segment.color} ${start}% ${accumulated}%`;
+  });
+
   return (
     <div className="donut-wrap">
-      <div className="donut" style={{ background: `conic-gradient(${color} ${value * 3.6}deg, #eef2f7 0)` }}>
+      <div className="donut" style={{ background: `conic-gradient(${stops.join(", ")})` }}>
         <div>
-          <strong>{value}%</strong>
-          <span>{label}</span>
+          <strong>{total.toLocaleString()}</strong>
+          <span>students</span>
         </div>
       </div>
     </div>
-  )
+  );
 }

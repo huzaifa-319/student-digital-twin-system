@@ -1,9 +1,30 @@
 import { Avatar } from "../components/ui/Avatar";
 import { Badge } from "../components/ui/Badge";
 import { Icon } from "../components/ui/Icon";
+import { useState, type FormEvent } from "react";
+import { login } from "../services/api";
 import umerImg from "../umer.jpeg";
 
 export function LoginPage({ onLogin }: { onLogin: () => void }) {
+  const [email, setEmail] = useState("admin@qau.edu.pk");
+  const [password, setPassword] = useState("password123");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await login(email, password);
+      onLogin();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to sign in.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="login-page">
       <div className="login-brand">
@@ -47,10 +68,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
       <div className="login-form-wrap">
         <form
           className="login-card"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onLogin();
-          }}
+          onSubmit={submit}
         >
           <span className="mobile-logo">SDTS</span>
           <h2>Welcome back</h2>
@@ -59,7 +77,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
             University email
             <div className="input-icon">
               <Icon name="mail" />
-              <input type="email" defaultValue="admin@qau.edu.pk" required />
+              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
             </div>
           </label>
           <label>
@@ -68,11 +86,12 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
             </span>
             <div className="input-icon">
               <Icon name="settings" />
-              <input type="password" defaultValue="password123" required />
+              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
             </div>
           </label>
-          <button className="login-button">
-            Sign in to SDTS <span>→</span>
+          {error && <p role="alert" style={{ color: "#c62d34", fontSize: 10 }}>{error}</p>}
+          <button className="login-button" disabled={submitting}>
+            {submitting ? "Signing in..." : "Sign in to SDTS"} <span>→</span>
           </button>
           <div className="secure-note">
             Protected by university single sign-on

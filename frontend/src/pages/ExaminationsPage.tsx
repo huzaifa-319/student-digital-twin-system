@@ -57,18 +57,19 @@ const emptyForm: ExamForm = {
   maxMarks: "100",
   passingMarks: "50",
   assessmentCategory: "Other",
-  weightPercentage: "0",
+  weightPercentage: "",
 };
 function idOf(value: { _id: string } | string | null | undefined): string {
   return typeof value === "string" ? value : (value?._id ?? "");
 }
 
-function nameOfCourse(value: ApiCourse | string): string {
+function nameOfCourse(value: ApiCourse | string | null | undefined): string {
+  if (!value) return "Course unavailable";
+
   return typeof value === "string"
     ? value
     : `${value.courseCode} · ${value.courseName}`;
 }
-
 function nameOfSemester(value: ApiSemester | string): string {
   return typeof value === "string"
     ? value
